@@ -1,6 +1,6 @@
 # Shared staff email
 
-`/staff-email/` is a read-only shared mailbox for `info@cog7dayshootershill.org`.
+`/staff-email/` is a shared mailbox for `info@cog7dayshootershill.org`.
 It uses the Resend Inbox API through a server-side Vercel function. No account-wide
 API credential or email content is included in static assets. The server fixes the
 inbox ID and never accepts another mailbox from the browser.
@@ -53,11 +53,14 @@ end once configured. Do not add a competing MX record as a way to copy emails.
 - Logout clears the current browser's cookie; rotate the password hash or session
   secret and redeploy to invalidate all sessions, including any copied tokens.
 - This version reads Inbox, Sent, Archive, Spam and Trash with pagination. It
-  displays attachment names, but does not download attachments, send replies,
-  compose, delete, or mark mail as read.
+  supports plain-text composing, replies, Cc/Bcc and a signed latest-send delivery receipt. It displays attachment names, but does not download or upload attachments, delete, or mark mail as read. Delivery receipts are session-local and may be unavailable for Inbox API identifiers. Do not describe accepted messages as delivered.
 
 ## Validation
 
 Run `node --test tests/staff-mail.test.cjs`. After secure setup, test login,
 incorrect-password rejection, mailbox pagination, a real delivered message,
 mobile layout, sign-out and anonymous denial in production.
+
+## Outbound verification
+
+Before production use, verify the sending DNS records in Resend. Use the fixed shared inbox; never substitute a generic Emails API send because that will not appear in the inbox Sent folder. Test an explicitly approved message and verify its actual receipt. The portal retains the same idempotency key when retrying unchanged content. The latest delivery receipt is not a durable delivery history. Live credentials must never be configured for preview deployments.

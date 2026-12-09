@@ -8,6 +8,7 @@ function closeCompose() {
   $('composer').hidden = true; $('compose-form').reset(); composeKey = ''; replyTarget = null;
 }
 function openCompose(reply = null) {
+  if ($('send').disabled) return;
   if (!$('composer').hidden && !window.confirm('Discard the current unsent message?')) return;
   closeCompose(); replyTarget = reply; composeKey = crypto.randomUUID();
   $('compose-title').textContent = reply ? 'Reply to ' + reply.from : 'New message';
@@ -24,7 +25,7 @@ async function api(params, body) {
   const response = await fetch('/api/staff-mail/?' + new URLSearchParams(params), {
     method: body ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store',
     headers: body ? {'Content-Type':'application/json','X-CSRF-Token':csrf} : {},
-    body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(16000)
+    body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(['send','reply'].includes(params.action) ? 30000 : 16000)
   });
   const data = await response.json();
   if (!response.ok) { if (response.status === 401 && params.action !== 'login') clearSession(); throw new Error(data.error || 'Unable to load email.'); }

@@ -1,0 +1,19 @@
+name: Staff email checks
+on:
+  pull_request:
+    paths:
+      - 'api/staff-mail.js'
+      - 'staff-email/**'
+      - 'tests/staff-mail.test.cjs'
+      - '.github/workflows/staff-mail-check.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceca5d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --check api/staff-mail.js && node --check staff-email/mail.js
+      - run: node --test tests/staff-mail.test.cjs

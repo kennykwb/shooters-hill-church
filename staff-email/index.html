@@ -22,9 +22,21 @@
   </section>
   <section id="mail-panel" hidden>
     <div class="mail-heading"><div><p class="eyebrow">Church office</p><h1>Staff email</h1><p>info@cog7dayshootershill.org</p></div><button id="sign-out" class="secondary">Sign out</button></div>
-    <div class="toolbar"><label for="folder">Folder</label><select id="folder"><option value="inbox">Inbox</option><option value="sent">Sent</option><option value="archive">Archive</option><option value="spam">Spam</option><option value="trash">Trash</option></select><button id="refresh" class="secondary">Refresh</button></div>
+    <div class="toolbar"><label for="folder">Folder</label><select id="folder"><option value="inbox">Inbox</option><option value="sent">Sent</option><option value="archive">Archive</option><option value="spam">Spam</option><option value="trash">Trash</option></select><button id="refresh" class="secondary">Refresh</button><button id="compose" type="button">+ Compose</button></div>
+    <section id="composer" class="composer" hidden aria-labelledby="compose-title">
+      <h2 id="compose-title">New message</h2><p class="small">From: info@cog7dayshootershill.org</p>
+      <form id="compose-form">
+        <div id="to-fields"><label for="to">To (comma-separated addresses)</label><input id="to" type="text" maxlength="2500">
+        <label for="subject">Subject</label><input id="subject" maxlength="200"></div>
+        <label for="cc">Cc (optional)</label><input id="cc" maxlength="2500">
+        <label for="bcc">Bcc (optional)</label><input id="bcc" maxlength="2500">
+        <label for="body">Message</label><textarea id="body" rows="8" required maxlength="20000"></textarea>
+        <div class="toolbar"><button id="send" type="submit">Send message</button><button id="cancel-compose" type="button" class="secondary">Cancel</button></div>
+      </form>
+    </section>
+    <section id="delivery-panel" class="composer" hidden><h2>Latest send receipt</h2><p id="delivery-text" role="status"></p><button id="check-delivery" type="button" class="secondary">Check delivery</button></section>
     <div class="workspace"><section class="thread-panel" aria-label="Conversations"><div id="threads"></div><button id="more-threads" class="secondary" hidden>Older conversations</button></section><section id="reader" class="reader" aria-label="Message reader" tabindex="-1"><p>Select a conversation to read it.</p></section></div>
-    <p class="small">This page displays messages stored in Resend. Attachment names are shown; downloads and composing are not included in this version.</p>
+    <p class="small">This page displays messages stored in Resend. Plain-text composing and replies are supported. Attachment downloads and uploads are not included. Delivery status is checked separately from submission.</p>
   </section>
   <p id="status" role="status" aria-live="polite"></p>
 </main>

@@ -29,13 +29,7 @@ Do not configure live mailbox credentials for preview deployments.
 
 ## Receiving mail
 
-At inspection, Resend's domain status was partially_failed and the receiving MX
-record was pending. ImprovMX remains the current incoming route. No DNS or
-forwarding changes are included in this code change. Existing Gmail mail is not
-imported by this reader. Restore a supported receiving path into the existing
-Resend info inbox before describing this as the current church inbox. Preserve
-Gmail delivery if changing forwarding, and test an externally sent message end to
-end once configured. Do not add a competing MX record as a way to copy emails.
+Resend is the intended sole mail provider. In Namecheap Advanced DNS, use Custom MX and replace all ImprovMX root MX entries with @ MX receive.forge.rmta.net (priority 9). Remove only the ImprovMX SPF include from the root TXT record; preserve other legitimate senders, existing DKIM, DMARC and website DNS. Add send MX feedback-smtp.us-east-1.amazonses.com (priority 10) and send TXT v=spf1 include:amazonses.com ~all. Verify sending and receiving in Resend and test a real incoming message before removing the domain and cancelling any paid ImprovMX service. Existing Gmail history is not imported. No DNS changes were performed by this commit.
 
 ## Security and limits
 

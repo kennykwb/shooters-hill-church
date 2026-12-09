@@ -1,0 +1,94 @@
+'use strict';
+const $ = id => document.getElementById(id);
+let csrf = '', expires = 0, threadCursor = '', selectedThread = '', generation = 0, timer;
+function node(tag, text, className) { const el = document.createElement(tag); if (text != null) el.textContent = text; if (className) el.className = className; return el; }
+function status(text) { $('status').textContent = text; }
+function clearSession() {
+  generation++; csrf = ''; expires = 0; selectedThread = ''; clearTimeout(timer);
+  $('threads').replaceChildren(); $('reader').replaceChildren();
+  $('mail-panel').hidden = true; $('login-panel').hidden = false; $('password').value = '';
+}
+async function api(params, body) {
+  const response = await fetch('/api/staff-mail/?' + new URLSearchParams(params), {
+    method: body ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store',
+    headers: body ? {'Content-Type':'application/json','X-CSRF-Token':csrf} : {},
+    body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(16000)
+  });
+  const data = await response.json();
+  if (!response.ok) { if (response.status === 401 && params.action !== 'login') clearSession(); throw new Error(data.error || 'Unable to load email.'); }
+  return data;
+}
+function date(value) { const d = new Date(value); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-JM',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Jamaica'}); }
+function signedIn(data) {
+  csrf = data.csrf; expires = data.exp * 1000;
+  $('login-panel').hidden = true; $('mail-panel').hidden = false; $('password').value = '';
+  clearTimeout(timer); timer = setTimeout(() => { clearSession(); status('Your session has ended. Please sign in again.'); }, Math.max(0, expires-Date.now()));
+}
+async function threads(append = false) {
+  const request = ++generation; selectedThread = '';
+  $('reader').replaceChildren(node('p','Select a conversation to read it.'));
+  $('refresh').disabled = true; $('more-threads').disabled = true;
+  if (!append) { threadCursor = ''; $('threads').replaceChildren(); $('more-threads').hidden = true; }
+  status('Loading conversations…');
+  try {
+    const data = await api({action:'threads',folder:$('folder').value,...(append && threadCursor ? {after:threadCursor} : {})});
+    if (request !== generation || !csrf) return;
+    for (const thread of data.data || []) {
+      const button = node('button',null,'thread'); button.type='button'; button.setAttribute('aria-pressed','false');
+      button.append(node('strong',thread.subject || '(No subject)'),node('span',thread.from || ''),node('span',date(thread.received_at)));
+      button.onclick = () => { document.querySelectorAll('.thread').forEach(el => el.setAttribute('aria-pressed','false')); button.setAttribute('aria-pressed','true'); selectedThread = thread.id; messages(thread.id,thread.subject); };
+      $('threads').append(button);
+    }
+    if (!append && !data.data?.length) $('threads').append(node('p','No conversations in this folder.','empty'));
+    threadCursor = data.data?.at(-1)?.id || ''; $('more-threads').hidden = !data.has_more || !threadCursor;
+    status('Mailbox refreshed. Times shown in Jamaica time.');
+  } catch (error) { if (request === generation) status(error.message); }
+  finally { $('refresh').disabled = false; $('more-threads').disabled = false; }
+}
+function renderMessage(email) {
+  const article = node('article',null,'message');
+  article.append(node('h3',email.from || 'Message'),node('p',date(email.received_at) + '\nTo: ' + (email.to || []).join(', '),'small'));
+  if (email.text) article.append(node('pre',email.text));
+  else if (email.html) {
+    // A template stays inert. Only its plain text is inserted into the page.
+    const template = document.createElement('template');
+    template.innerHTML = email.html;
+    template.content.querySelectorAll('script,style,noscript,template,iframe,object,svg').forEach(el => el.remove());
+    template.content.querySelectorAll('br,p,div,tr,li,h1,h2,h3').forEach(el => el.append(document.createTextNode('\n')));
+    article.append(node('pre',template.content.textContent || 'This message has no readable text.'));
+  } else article.append(node('p','This message has no readable body.'));
+  if (email.attachments?.length) {
+    article.append(node('h3','Attachments'));
+    const list = node('ul'); for (const a of email.attachments) list.append(node('li',a.filename || 'Unnamed attachment')); article.append(list);
+  }
+  return article;
+}
+async function messages(thread, subject, after) {
+  const request = generation;
+  if (!after) { $('reader').replaceChildren(node('h2',subject || '(No subject)')); $('reader').focus(); }
+  status('Loading messages…');
+  try {
+    const data = await api({action:'messages',thread,...(after ? {after} : {})});
+    if (request !== generation || selectedThread !== thread || !csrf) return;
+    $('reader').querySelector('.more-messages')?.remove();
+    for (const email of data.data || []) $('reader').append(renderMessage(email));
+    if (data.has_more && data.data?.length) {
+      const more = node('button','More messages','secondary more-messages');
+      more.onclick = async () => { more.disabled=true; await messages(thread,subject,data.data.at(-1).id); more.disabled=false; };
+      $('reader').append(more);
+    }
+    status('');
+  } catch (error) { if (request === generation && selectedThread === thread) status(error.message); }
+}
+$('login-form').onsubmit = async event => {
+  event.preventDefault(); $('sign-in').disabled=true; status('Signing in…');
+  try { const data = await api({action:'login'},{email:$('email').value,password:$('password').value}); signedIn(data); await threads(); }
+  catch (error) { status(error.message); $('password').value=''; }
+  finally { $('sign-in').disabled=false; }
+};
+$('sign-out').onclick = async () => { try { await api({action:'logout'},{}); clearSession(); status('Signed out.'); } catch(error) { clearSession(); status('Local email view cleared. Close this browser window to finish signing out if the connection is unavailable.'); } };
+$('folder').onchange = () => threads(); $('refresh').onclick = () => threads(); $('more-threads').onclick = () => threads(true);
+window.addEventListener('pageshow', event => { if (event.persisted) { clearSession(); initialise(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && expires && Date.now() >= expires) { clearSession(); status('Please sign in again.'); } });
+async function initialise() { try { const data = await api({action:'session'}); signedIn(data); await threads(); } catch(error) { if (error.message !== 'Please sign in.') status(error.message); } }
+initialise();

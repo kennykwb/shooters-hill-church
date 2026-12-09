@@ -2,7 +2,7 @@
   "trailingSlash": true,
   "headers": [
     {
-      "source": "/staff-email/:path*",
+      "source": "/staff-email(.*)",
       "headers": [
         {
           "key": "Content-Security-Policy",

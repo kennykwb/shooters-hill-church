@@ -1,7 +1,13 @@
 const { createHash, createHmac, randomBytes, timingSafeEqual, scrypt } = require('node:crypto');
 
 const MAILBOX = 'info@cog7dayshootershill.org';
-const INBOX = 'fe2a8e08-99ea-4291-af5a-0c7281f1140e';
+const ACCOUNTS = Object.freeze({
+  [MAILBOX]:{inbox:'fe2a8e08-99ea-4291-af5a-0c7281f1140e',role:'info'},
+  'pastor@cog7dayshootershill.org':{inbox:'ede2ef9c-575c-46ec-ba7f-ab3c66d5ccb4',role:'pastor'},
+  'admin@cog7dayshootershill.org':{inbox:'b3d91c85-324a-431f-a448-1207b073e218',role:'admin'}
+});
+function account(email) { return Object.hasOwn(ACCOUNTS,email) ? ACCOUNTS[email] : null; }
+const storage = require('../lib/staff-credentials');
 const ORIGIN = 'https://cog7dayshootershill.org';
 const COOKIE = '__Host-church_mail';
 const TTL = 3600;
@@ -11,33 +17,63 @@ function equal(a, b) {
   const x = Buffer.from(a || ''), y = Buffer.from(b || '');
   return x.length === y.length && timingSafeEqual(x, y);
 }
-function signature(value) {
-  // Rotating either credential invalidates existing sessions.
-  return createHmac('sha256', process.env.STAFF_MAIL_SESSION_SECRET + process.env.STAFF_MAIL_PASSWORD_HASH)
-    .update(value).digest('base64url');
+function signature(value, mailbox, credential) {
+  // Preserve existing info session signatures; other accounts have separate keys.
+  const key = process.env.STAFF_MAIL_SESSION_SECRET + (mailbox === MAILBOX ? credential : ':' + mailbox + ':' + credential);
+  return createHmac('sha256', key).update(value).digest('base64url');
 }
-function session(req) {
+async function credentialFor(mailbox) {
+  if (mailbox === MAILBOX) return {hash:process.env.STAFF_MAIL_PASSWORD_HASH, pending:false};
+  const a = account(mailbox);
+  if (!a || !process.env.BLOB_READ_WRITE_TOKEN) throw new Error('Account storage unavailable');
+  const saved = await storage.read(a.role);
+  if (saved) {
+    if (!scryptPattern.test(saved.hash)) throw new Error('Invalid credential');
+    return {hash:saved.hash,pending:false};
+  }
+  const hash = process.env.STAFF_MAIL_TEMP_PASSWORD_HASH;
+  const activation = process.env['STAFF_MAIL_ACTIVATION_'+a.role.toUpperCase()];
+  if (!scryptPattern.test(hash || '') || !/^[a-f0-9]{64}$/.test(activation || '')) throw new Error('Account setup unavailable');
+  return {hash,pending:true,activation};
+}
+function issueSession(res,mailbox,credential) {
+  const data = {mailbox, exp:Math.floor(Date.now()/1000)+TTL, csrf:randomBytes(32).toString('base64url')};
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
+  cookie(res,payload+'.'+signature(payload,mailbox,credential),TTL);
+  return res.status(200).json(data);
+}
+async function session(req) {
   const cookie = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(COOKIE + '='));
   if (!cookie || cookie.length > 2048) return null;
   const [payload, mac, extra] = cookie.slice(COOKIE.length + 1).split('.');
-  if (extra || !payload || !mac || !equal(signature(payload), mac)) return null;
+  if (extra || !payload || !mac || !/^[A-Za-z0-9_-]+$/.test(payload) || !/^[A-Za-z0-9_-]{43}$/.test(mac)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
     const now = Math.floor(Date.now() / 1000);
-    return data.mailbox === MAILBOX && Number.isInteger(data.exp) && data.exp > now && data.exp <= now + TTL && typeof data.csrf === 'string' ? data : null;
+    if (!account(data.mailbox) || !Number.isInteger(data.exp) || data.exp <= now || data.exp > now + TTL || typeof data.csrf !== 'string') return null;
+    const credential = await credentialFor(data.mailbox);
+    if (credential.pending || !equal(signature(payload,data.mailbox,credential.hash),mac)) return null;
+    return {...data,credential:credential.hash};
   } catch { return null; }
 }
 function cookie(res, token, age) {
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${age}`);
 }
 const scryptPattern = /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/;
-async function verifyPassword(password) {
-  const stored = process.env.STAFF_MAIL_PASSWORD_HASH || '';
+async function verifyPassword(password, stored = '') {
   if (password.length > 256) return false;
   if (!scryptPattern.test(stored)) return equal(createHash('sha256').update(password).digest('hex'), stored);
   const [, salt, expected] = stored.split('$');
   const actual = await new Promise((resolve,reject) => scrypt(password, Buffer.from(salt,'hex'), 32, {N:32768,r:8,p:3,maxmem:64*1024*1024}, (err,key) => err ? reject(err) : resolve(key)));
   return equal(actual.toString('hex'), expected);
+}
+async function hashPassword(password) {
+  const salt = randomBytes(16);
+  const actual = await new Promise((resolve,reject) => scrypt(password,salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024},(err,key)=>err?reject(err):resolve(key)));
+  return 'scrypt$'+salt.toString('hex')+'$'+actual.toString('hex');
+}
+function strongPassword(password) {
+  return typeof password === 'string' && password.length >= 12 && password.length <= 128 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^a-zA-Z0-9\s]/.test(password);
 }
 function configured() {
   return Boolean(process.env.RESEND_API_KEY && (/^[a-f0-9]{64}$/.test(process.env.STAFF_MAIL_PASSWORD_HASH || '') || scryptPattern.test(process.env.STAFF_MAIL_PASSWORD_HASH || '')) && process.env.STAFF_MAIL_SESSION_SECRET?.length >= 43);
@@ -58,8 +94,8 @@ function sendInput(body, reply) {
   if (!to.length || to.length + cc.length + bcc.length > 10 || typeof body.subject !== 'string' || !body.subject.trim() || body.subject.length > 200 || /[\r\n]/.test(body.subject)) throw new Error('Invalid message.');
   return {to, cc, bcc, subject:body.subject.trim(), text:body.text};
 }
-async function resend(path, payload, key) {
-  const response = await fetch('https://api.resend.com/inboxes/' + INBOX + path, {
+async function resend(mailbox, path, payload, key) {
+  const response = await fetch('https://api.resend.com/inboxes/' + account(mailbox).inbox + path, {
     method: payload === undefined ? 'GET' : 'POST',
     headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, ...(payload === undefined ? {} : {'Content-Type':'application/json'}), ...(key ? {'Idempotency-Key':key} : {}) },
     ...(payload === undefined ? {} : {body:JSON.stringify(payload)}),
@@ -91,7 +127,7 @@ module.exports = async function handler(req, res) {
       body = JSON.parse(raw);
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
     } catch { return res.status(400).json({error:'Invalid request.'}); }
-    if (action === 'login') {
+    if (action === 'login' || action === 'activate') {
       const now = Date.now();
       for (const [ip, item] of attempts) if (item.until < now) attempts.delete(ip);
       const ip = String(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown');
@@ -99,14 +135,26 @@ module.exports = async function handler(req, res) {
       if (attempt.count >= 5 || attempts.size > 10000) { res.setHeader('Retry-After', '900'); return res.status(429).json({error:'Too many attempts. Please try again in 15 minutes.'}); }
       attempt.count++; attempts.set(ip, attempt);
       const password = typeof body.password === 'string' ? body.password : '';
-      if (body.email !== MAILBOX || !(await verifyPassword(password))) return res.status(401).json({error:'Email or password is incorrect.'});
-      attempts.delete(ip);
-      const data = {mailbox:MAILBOX, exp:Math.floor(now / 1000) + TTL, csrf:randomBytes(32).toString('base64url')};
-      const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
-      cookie(res, payload + '.' + signature(payload), TTL);
-      return res.status(200).json(data);
+      const mailbox = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (!account(mailbox)) return res.status(401).json({error:'Email or password is incorrect.'});
+      try {
+        const credential = await credentialFor(mailbox);
+        if (!(await verifyPassword(password,credential.hash))) return res.status(401).json({error:'Email or password is incorrect.'});
+        if (action === 'activate') {
+          if (!credential.pending || typeof body.activation !== 'string' || body.activation.length > 128 || !equal(createHash('sha256').update(body.activation.trim()).digest('hex'),credential.activation)) return res.status(401).json({error:'Activation credentials are incorrect or already used.'});
+          if (!strongPassword(body.newPassword) || body.newPassword === password) return res.status(400).json({error:'Choose a different password with at least 12 characters, uppercase, lowercase, number and symbol.'});
+          const hash = await hashPassword(body.newPassword);
+          // Create-only write: even simultaneous activation attempts cannot replace a chosen password.
+          await storage.create(account(mailbox).role,{hash});
+          attempts.delete(ip);
+          return issueSession(res,mailbox,hash);
+        }
+        if (credential.pending) return res.status(200).json({setupRequired:true,mailbox});
+        attempts.delete(ip);
+        return issueSession(res,mailbox,credential.hash);
+      } catch { return res.status(503).json({error:'Account setup or sign-in is temporarily unavailable. Contact the administrator if this continues.'}); }
     }
-    const data = session(req);
+    const data = await session(req);
     if (!data || !equal(req.headers['x-csrf-token'], data.csrf)) return res.status(401).json({error:'Please sign in again.'});
     if (action === 'logout') { cookie(res, '', 0); return res.status(200).json({ok:true}); }
     if (action === 'send' || action === 'reply') {
@@ -114,28 +162,28 @@ module.exports = async function handler(req, res) {
       try { payload = sendInput(body, action === 'reply'); }
       catch { return res.status(400).json({error:'Check recipients, subject and message length.'}); }
       // Stable key, bound to exact content, prevents duplicates on network retries.
-      const key = 'church-' + body.key + '-' + createHash('sha256').update(JSON.stringify({action,payload,thread:body.thread,email:body.email})).digest('hex').slice(0,24);
+      const key = 'church-' + account(data.mailbox).role + '-' + body.key + '-' + createHash('sha256').update(JSON.stringify({action,payload,thread:body.thread,email:body.email})).digest('hex').slice(0,24);
       try {
         let sent;
         if (action === 'reply') {
-          sent = await resend('/threads/' + body.thread + '/emails/' + body.email + '/reply', payload, key);
+          sent = await resend(data.mailbox,'/threads/' + body.thread + '/emails/' + body.email + '/reply', payload, key);
         } else {
-          const draft = await resend('/drafts', payload, key + '-draft');
+          const draft = await resend(data.mailbox,'/drafts', payload, key + '-draft');
           if (!idPattern.test(draft.id || '')) throw new Error('Invalid provider receipt');
-          sent = await resend('/drafts/' + draft.id + '/send', {}, key + '-send');
+          sent = await resend(data.mailbox,'/drafts/' + draft.id + '/send', {}, key + '-send');
         }
         if (!idPattern.test(sent.id || '')) throw new Error('Invalid provider receipt');
-        return res.status(200).json({id:sent.id, receipt:signature('delivery:' + sent.id), status:'accepted'});
+        return res.status(200).json({id:sent.id, receipt:signature('delivery:' + sent.id,data.mailbox,data.credential), status:'accepted'});
       } catch { return res.status(502).json({error:'Sending could not be confirmed. Retry the unchanged message to avoid duplicate delivery. Check domain verification and the Sent folder.'}); }
     }
     return res.status(400).json({error:'Unknown action.'});
   }
-  const data = session(req);
+  const data = await session(req);
   if (!data) return res.status(401).json({error:'Please sign in.'});
-  if (action === 'session') return res.status(200).json(data);
+  if (action === 'session') return res.status(200).json({mailbox:data.mailbox,exp:data.exp,csrf:data.csrf});
   if (action === 'delivery') {
     const id = url.searchParams.get('id'), receipt = url.searchParams.get('receipt');
-    if (!idPattern.test(id || '') || !equal(signature('delivery:' + id), receipt)) return res.status(403).json({error:'Delivery receipt not valid.'});
+    if (!idPattern.test(id || '') || !equal(signature('delivery:' + id,data.mailbox,data.credential), receipt)) return res.status(403).json({error:'Delivery receipt not valid.'});
     try {
       const response = await fetch('https://api.resend.com/emails/' + id, {headers:{Authorization:'Bearer ' + process.env.RESEND_API_KEY},signal:AbortSignal.timeout(12000),cache:'no-store',redirect:'error'});
       if (!response.ok) return res.status(200).json({status:'unknown'});
@@ -153,12 +201,12 @@ module.exports = async function handler(req, res) {
       const folder = url.searchParams.get('folder') || 'inbox';
       if (!['inbox','sent','archive','spam','trash'].includes(folder)) return res.status(400).json({error:'Invalid folder.'});
       query.set('folders', folder);
-      return res.status(200).json(await resend('/threads?' + query));
+      return res.status(200).json(await resend(data.mailbox,'/threads?' + query));
     }
     if (action === 'messages') {
       const thread = url.searchParams.get('thread');
       if (!idPattern.test(thread || '')) return res.status(400).json({error:'Invalid conversation.'});
-      return res.status(200).json(await resend('/threads/' + thread + '/emails?' + query));
+      return res.status(200).json(await resend(data.mailbox,'/threads/' + thread + '/emails?' + query));
     }
     return res.status(400).json({error:'Unknown action.'});
   } catch { return res.status(502).json({error:'Mail is temporarily unavailable. Please try again shortly.'}); }

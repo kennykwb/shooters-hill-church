@@ -8,6 +8,7 @@ const ACCOUNTS = Object.freeze({
 });
 function account(email) { return Object.hasOwn(ACCOUNTS,email) ? ACCOUNTS[email] : null; }
 const storage = require('../lib/staff-credentials');
+const files = require('../lib/staff-attachments');
 const ORIGIN = 'https://cog7dayshootershill.org';
 const COOKIE = '__Host-church_mail';
 const TTL = 3600;
@@ -99,7 +100,7 @@ async function resend(mailbox, path, payload, key) {
     method: payload === undefined ? 'GET' : 'POST',
     headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, ...(payload === undefined ? {} : {'Content-Type':'application/json'}), ...(key ? {'Idempotency-Key':key} : {}) },
     ...(payload === undefined ? {} : {body:JSON.stringify(payload)}),
-    signal: AbortSignal.timeout(12000), cache: 'no-store', redirect: 'error'
+    signal: AbortSignal.timeout(payload?.attachments?.length ? 30000 : 12000), cache: 'no-store', redirect: 'error'
   });
   if (!response.ok) throw new Error('Mail provider unavailable');
   return response.json();
@@ -120,7 +121,7 @@ module.exports = async function handler(req, res) {
     if (req.headers.origin !== ORIGIN || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return res.status(403).json({error:'Request denied.'});
     let body;
     try {
-      const maxBody = ['send','reply'].includes(action) ? 96000 : 4096;
+      const maxBody = action === 'upload-attachment' ? 2800000 : ['send','reply'].includes(action) ? 96000 : 4096;
       if (Number(req.headers['content-length']) > maxBody) throw new Error();
       const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
       if (Buffer.byteLength(raw, 'utf8') > maxBody) throw new Error();
@@ -157,10 +158,19 @@ module.exports = async function handler(req, res) {
     const data = await session(req);
     if (!data || !equal(req.headers['x-csrf-token'], data.csrf)) return res.status(401).json({error:'Please sign in again.'});
     if (action === 'logout') { cookie(res, '', 0); return res.status(200).json({ok:true}); }
+    if (action === 'upload-attachment') {
+      if (!process.env.BLOB_READ_WRITE_TOKEN) return res.status(503).json({error:'Attachment storage is unavailable.'});
+      try { return res.status(200).json(await files.stage(data,body)); }
+      catch { return res.status(400).json({error:'Attachment upload failed. Check file type and the 10 MB total limit, then retry.'}); }
+    }
     if (action === 'send' || action === 'reply') {
-      let payload;
-      try { payload = sendInput(body, action === 'reply'); }
-      catch { return res.status(400).json({error:'Check recipients, subject and message length.'}); }
+      let payload, staged;
+      try { payload = sendInput(body, action === 'reply'); if(body.attachments!==undefined) files.manifest(body.attachments); }
+      catch { return res.status(400).json({error:'Check recipients, message and the 10 MB attachment limit.'}); }
+      if(body.attachments?.length) {
+        try { staged=await files.collect(data,body.key,body.attachments);payload.attachments=staged.attachments; }
+        catch {return res.status(400).json({error:'Could not prepare attachments. Select the files again and retry.'});}
+      }
       // Stable key, bound to exact content, prevents duplicates on network retries.
       const key = 'church-' + account(data.mailbox).role + '-' + body.key + '-' + createHash('sha256').update(JSON.stringify({action,payload,thread:body.thread,email:body.email})).digest('hex').slice(0,24);
       try {
@@ -173,6 +183,7 @@ module.exports = async function handler(req, res) {
           sent = await resend(data.mailbox,'/drafts/' + draft.id + '/send', {}, key + '-send');
         }
         if (!idPattern.test(sent.id || '')) throw new Error('Invalid provider receipt');
+        if(staged?.paths.length) {try {await files.blobs.del(staged.paths);} catch { /* A successful send remains successful if staging cleanup fails. */ }}
         return res.status(200).json({id:sent.id, receipt:signature('delivery:' + sent.id,data.mailbox,data.credential), status:'accepted'});
       } catch { return res.status(502).json({error:'Sending could not be confirmed. Retry the unchanged message to avoid duplicate delivery. Check domain verification and the Sent folder.'}); }
     }

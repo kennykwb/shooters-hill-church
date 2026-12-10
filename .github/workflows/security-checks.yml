@@ -18,6 +18,8 @@ jobs:
           persist-credentials: false
       - run: npm install --package-lock-only --ignore-scripts --no-fund
       - run: npm audit --audit-level=high
+      - run: npm ci --ignore-scripts --no-fund
+      - run: node -e "import('@vercel/blob').then(m=>{for(const n of ['get','put','del'])if(typeof m[n]!=='function')throw Error(n)})"
       - run: node --check api/staff-mail.js && node --check lib/staff-attachments.js && node --check lib/staff-credentials.js && node --check staff-email/mail.js
       - run: node --test tests/staff-mail.test.cjs
   codeql:

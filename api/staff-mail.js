@@ -9,7 +9,9 @@ const ACCOUNTS = Object.freeze({
 function account(email) { return Object.hasOwn(ACCOUNTS,email) ? ACCOUNTS[email] : null; }
 const storage = require('../lib/staff-credentials');
 const files = require('../lib/staff-attachments');
-const ORIGIN = 'https://cog7dayshootershill.org';
+const access = require('../lib/staff-access');
+const PUBLIC_ORIGIN = 'https://cog7dayshootershill.org';
+const MAIL_ORIGIN = 'https://mail.cog7dayshootershill.org';
 const COOKIE = '__Host-church_mail';
 const TTL = 3600;
 const attempts = new Map();
@@ -118,6 +120,12 @@ module.exports = async function handler(req, res) {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Vary', 'Cookie');
   if (!['GET', 'POST'].includes(req.method)) { res.setHeader('Allow', 'GET, POST'); return res.status(405).json({error:'Method not allowed.'}); }
+  const mailHost = req.headers.host === 'mail.cog7dayshootershill.org';
+  const ORIGIN = mailHost ? MAIL_ORIGIN : PUBLIC_ORIGIN;
+  // Pilot: keep the current entry point working until the protected hostname is tested.
+  // Never accept an unsigned forwarded identity header.
+  const accessIdentity = mailHost ? await access.identity(req.headers['cf-access-jwt-assertion']) : null;
+  if (mailHost && !accessIdentity) return res.status(403).json({error:'Cloudflare verification required. Open the protected staff email portal.'});
   if (req.headers['sec-fetch-site'] === 'cross-site' || (req.headers.origin && req.headers.origin !== ORIGIN)) return res.status(403).json({error:'Request denied.'});
   const url = new URL(req.url, ORIGIN);
   const action = url.searchParams.get('action') || 'session';
@@ -142,7 +150,7 @@ module.exports = async function handler(req, res) {
       attempt.count++; attempts.set(ip, attempt);
       const password = typeof body.password === 'string' ? body.password : '';
       const mailbox = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-      if (!account(mailbox)) { audit('authentication','denied'); return res.status(401).json({error:'Email or password is incorrect.'}); }
+      if (!account(mailbox) || (mailHost && !access.allowed(accessIdentity,account(mailbox).role))) { audit('authentication','denied'); return res.status(401).json({error:'Email or password is incorrect.'}); }
       try {
         const credential = await credentialFor(mailbox);
         if (!(await verifyPassword(password,credential.hash))) { audit('authentication','denied',mailbox); return res.status(401).json({error:'Email or password is incorrect.'}); }
@@ -163,7 +171,7 @@ module.exports = async function handler(req, res) {
       } catch { audit('authentication','unavailable',mailbox); return res.status(503).json({error:'Account setup or sign-in is temporarily unavailable. Contact the administrator if this continues.'}); }
     }
     const data = await session(req);
-    if (!data || !equal(req.headers['x-csrf-token'], data.csrf)) return res.status(401).json({error:'Please sign in again.'});
+    if (!data || (mailHost && !access.allowed(accessIdentity,account(data.mailbox).role)) || !equal(req.headers['x-csrf-token'], data.csrf)) return res.status(401).json({error:'Please sign in again.'});
     if (action === 'logout') { audit('logout','success',data.mailbox); cookie(res, '', 0); return res.status(200).json({ok:true}); }
     if (action === 'upload-attachment') {
       if (!process.env.BLOB_READ_WRITE_TOKEN) return res.status(503).json({error:'Attachment storage is unavailable.'});
@@ -198,7 +206,7 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({error:'Unknown action.'});
   }
   const data = await session(req);
-  if (!data) return res.status(401).json({error:'Please sign in.'});
+  if (!data || (mailHost && !access.allowed(accessIdentity,account(data.mailbox).role))) return res.status(401).json({error:'Please sign in.'});
   if (action === 'session') return res.status(200).json({mailbox:data.mailbox,exp:data.exp,csrf:data.csrf});
   if (action === 'delivery') {
     const id = url.searchParams.get('id'), receipt = url.searchParams.get('receipt');

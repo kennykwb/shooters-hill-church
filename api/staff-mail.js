@@ -33,9 +33,27 @@ function cookie(res, token, age) {
 function configured() {
   return Boolean(process.env.RESEND_API_KEY && /^[a-f0-9]{64}$/.test(process.env.STAFF_MAIL_PASSWORD_HASH || '') && process.env.STAFF_MAIL_SESSION_SECRET?.length >= 43);
 }
-async function resend(path) {
+const addressPattern = /^[^\s@,<>;]+@[^\s@,<>;]+\.[^\s@,<>;]+$/;
+function recipientList(value) {
+  if (!Array.isArray(value) || value.length > 10 || value.some(v => typeof v !== 'string' || v.length > 254 || !addressPattern.test(v))) throw new Error('Invalid recipients.');
+  return [...new Set(value)];
+}
+function sendInput(body, reply) {
+  if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 20000 || !idPattern.test(body.key || '')) throw new Error('Invalid message.');
+  const cc = recipientList(body.cc || []), bcc = recipientList(body.bcc || []);
+  if (reply) {
+    if (!idPattern.test(body.thread || '') || !idPattern.test(body.email || '') || cc.length + bcc.length > 9) throw new Error('Invalid reply.');
+    return {text:body.text, cc, bcc};
+  }
+  const to = recipientList(body.to || []);
+  if (!to.length || to.length + cc.length + bcc.length > 10 || typeof body.subject !== 'string' || !body.subject.trim() || body.subject.length > 200 || /[\r\n]/.test(body.subject)) throw new Error('Invalid message.');
+  return {to, cc, bcc, subject:body.subject.trim(), text:body.text};
+}
+async function resend(path, payload, key) {
   const response = await fetch('https://api.resend.com/inboxes/' + INBOX + path, {
-    headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY },
+    method: payload === undefined ? 'GET' : 'POST',
+    headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, ...(payload === undefined ? {} : {'Content-Type':'application/json'}), ...(key ? {'Idempotency-Key':key} : {}) },
+    ...(payload === undefined ? {} : {body:JSON.stringify(payload)}),
     signal: AbortSignal.timeout(12000), cache: 'no-store', redirect: 'error'
   });
   if (!response.ok) throw new Error('Mail provider unavailable');
@@ -57,9 +75,10 @@ module.exports = async function handler(req, res) {
     if (req.headers.origin !== ORIGIN || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return res.status(403).json({error:'Request denied.'});
     let body;
     try {
-      if (Number(req.headers['content-length']) > 4096) throw new Error();
+      const maxBody = ['send','reply'].includes(action) ? 96000 : 4096;
+      if (Number(req.headers['content-length']) > maxBody) throw new Error();
       const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
-      if (raw.length > 4096) throw new Error();
+      if (Buffer.byteLength(raw, 'utf8') > maxBody) throw new Error();
       body = JSON.parse(raw);
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
     } catch { return res.status(400).json({error:'Invalid request.'}); }
@@ -82,11 +101,41 @@ module.exports = async function handler(req, res) {
     const data = session(req);
     if (!data || !equal(req.headers['x-csrf-token'], data.csrf)) return res.status(401).json({error:'Please sign in again.'});
     if (action === 'logout') { cookie(res, '', 0); return res.status(200).json({ok:true}); }
+    if (action === 'send' || action === 'reply') {
+      let payload;
+      try { payload = sendInput(body, action === 'reply'); }
+      catch { return res.status(400).json({error:'Check recipients, subject and message length.'}); }
+      // Stable key, bound to exact content, prevents duplicates on network retries.
+      const key = 'church-' + body.key + '-' + createHash('sha256').update(JSON.stringify({action,payload,thread:body.thread,email:body.email})).digest('hex').slice(0,24);
+      try {
+        let sent;
+        if (action === 'reply') {
+          sent = await resend('/threads/' + body.thread + '/emails/' + body.email + '/reply', payload, key);
+        } else {
+          const draft = await resend('/drafts', payload, key + '-draft');
+          if (!idPattern.test(draft.id || '')) throw new Error('Invalid provider receipt');
+          sent = await resend('/drafts/' + draft.id + '/send', {}, key + '-send');
+        }
+        if (!idPattern.test(sent.id || '')) throw new Error('Invalid provider receipt');
+        return res.status(200).json({id:sent.id, receipt:signature('delivery:' + sent.id), status:'accepted'});
+      } catch { return res.status(502).json({error:'Sending could not be confirmed. Retry the unchanged message to avoid duplicate delivery. Check domain verification and the Sent folder.'}); }
+    }
     return res.status(400).json({error:'Unknown action.'});
   }
   const data = session(req);
   if (!data) return res.status(401).json({error:'Please sign in.'});
   if (action === 'session') return res.status(200).json(data);
+  if (action === 'delivery') {
+    const id = url.searchParams.get('id'), receipt = url.searchParams.get('receipt');
+    if (!idPattern.test(id || '') || !equal(signature('delivery:' + id), receipt)) return res.status(403).json({error:'Delivery receipt not valid.'});
+    try {
+      const response = await fetch('https://api.resend.com/emails/' + id, {headers:{Authorization:'Bearer ' + process.env.RESEND_API_KEY},signal:AbortSignal.timeout(12000),cache:'no-store',redirect:'error'});
+      if (!response.ok) return res.status(200).json({status:'unknown'});
+      const result = await response.json();
+      const allowed = ['sent','delivered','delivery_delayed','bounced','complained','failed','opened','clicked','scheduled','canceled','suppressed'];
+      return res.status(200).json({status:allowed.includes(result.last_event) ? result.last_event : 'unknown'});
+    } catch { return res.status(200).json({status:'unknown'}); }
+  }
   const after = url.searchParams.get('after');
   if (after && !idPattern.test(after)) return res.status(400).json({error:'Invalid page.'});
   const query = new URLSearchParams({limit:'20'});

@@ -3,7 +3,20 @@ const $ = id => document.getElementById(id);
 let csrf = '', expires = 0, threadCursor = '', selectedThread = '', generation = 0, timer;
 function node(tag, text, className) { const el = document.createElement(tag); if (text != null) el.textContent = text; if (className) el.className = className; return el; }
 function status(text) { $('status').textContent = text; }
+let composeKey = '', replyTarget = null, receipt = null;
+function closeCompose() {
+  $('composer').hidden = true; $('compose-form').reset(); composeKey = ''; replyTarget = null;
+}
+function openCompose(reply = null) {
+  if ($('send').disabled) return;
+  if (!$('composer').hidden && !window.confirm('Discard the current unsent message?')) return;
+  closeCompose(); replyTarget = reply; composeKey = crypto.randomUUID();
+  $('compose-title').textContent = reply ? 'Reply to ' + reply.from : 'New message';
+  $('to-fields').hidden = !!reply; $('composer').hidden = false;
+  $('composer').scrollIntoView({block:'start'}); $(reply ? 'body' : 'to').focus();
+}
 function clearSession() {
+  closeCompose(); receipt = null; $('delivery-panel').hidden = true; $('delivery-text').textContent = '';
   generation++; csrf = ''; expires = 0; selectedThread = ''; clearTimeout(timer);
   $('threads').replaceChildren(); $('reader').replaceChildren();
   $('mail-panel').hidden = true; $('login-panel').hidden = false; $('password').value = '';
@@ -12,7 +25,7 @@ async function api(params, body) {
   const response = await fetch('/api/staff-mail/?' + new URLSearchParams(params), {
     method: body ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store',
     headers: body ? {'Content-Type':'application/json','X-CSRF-Token':csrf} : {},
-    body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(16000)
+    body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(['send','reply'].includes(params.action) ? 30000 : 16000)
   });
   const data = await response.json();
   if (!response.ok) { if (response.status === 401 && params.action !== 'login') clearSession(); throw new Error(data.error || 'Unable to load email.'); }
@@ -45,7 +58,7 @@ async function threads(append = false) {
   } catch (error) { if (request === generation) status(error.message); }
   finally { $('refresh').disabled = false; $('more-threads').disabled = false; }
 }
-function renderMessage(email) {
+function renderMessage(email, thread) {
   const article = node('article',null,'message');
   article.append(node('h3',email.from || 'Message'),node('p',date(email.received_at) + '\nTo: ' + (email.to || []).join(', '),'small'));
   if (email.text) article.append(node('pre',email.text));
@@ -61,6 +74,10 @@ function renderMessage(email) {
     article.append(node('h3','Attachments'));
     const list = node('ul'); for (const a of email.attachments) list.append(node('li',a.filename || 'Unnamed attachment')); article.append(list);
   }
+  if (email.direction === 'inbound' && email.id) {
+    const reply = node('button','Reply','secondary reply-action');
+    reply.type = 'button'; reply.onclick = () => openCompose({thread,email:email.id,from:email.from || 'sender'}); article.append(reply);
+  }
   return article;
 }
 async function messages(thread, subject, after) {
@@ -71,7 +88,7 @@ async function messages(thread, subject, after) {
     const data = await api({action:'messages',thread,...(after ? {after} : {})});
     if (request !== generation || selectedThread !== thread || !csrf) return;
     $('reader').querySelector('.more-messages')?.remove();
-    for (const email of data.data || []) $('reader').append(renderMessage(email));
+    for (const email of data.data || []) $('reader').append(renderMessage(email, thread));
     if (data.has_more && data.data?.length) {
       const more = node('button','More messages','secondary more-messages');
       more.onclick = async () => { more.disabled=true; await messages(thread,subject,data.data.at(-1).id); more.disabled=false; };
@@ -92,3 +109,41 @@ window.addEventListener('pageshow', event => { if (event.persisted) { clearSessi
 document.addEventListener('visibilitychange', () => { if (!document.hidden && expires && Date.now() >= expires) { clearSession(); status('Please sign in again.'); } });
 async function initialise() { try { const data = await api({action:'session'}); signedIn(data); await threads(); } catch(error) { if (error.message !== 'Please sign in.') status(error.message); } }
 initialise();
+$('compose').onclick = () => openCompose();
+$('cancel-compose').onclick = () => { if (!$('body').value || window.confirm('Discard this unsent message?')) closeCompose(); };
+function addresses(id) { return $(id).value.split(',').map(x=>x.trim()).filter(Boolean); }
+$('compose-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!csrf || !composeKey || $('send').disabled) return;
+  const payload = {key:composeKey,text:$('body').value,cc:addresses('cc'),bcc:addresses('bcc')};
+  const action = replyTarget ? 'reply' : 'send';
+  if (replyTarget) Object.assign(payload,{thread:replyTarget.thread,email:replyTarget.email});
+  else Object.assign(payload,{to:addresses('to'),subject:$('subject').value});
+  const target = replyTarget ? 'the original sender' : payload.to.join(', ');
+  if (!target || !payload.text.trim() || (!replyTarget && !payload.subject.trim())) { status('Enter the recipients, subject and message.'); return; }
+  if (!window.confirm('Send this email to ' + target + (payload.cc.length ? '\nCc: '+payload.cc.join(', ') : '') + (payload.bcc.length ? '\nBcc: '+payload.bcc.join(', ') : '') + '? A sent email cannot be recalled.')) return;
+  const currentSession = csrf;
+  const controls = [...$('compose-form').querySelectorAll('input,textarea,button'),$('compose')];
+  controls.forEach(el => el.disabled=true); status('Submitting message to Resend…');
+  try {
+    const data = await api({action},payload);
+    if (csrf !== currentSession) return;
+    receipt = {id:data.id,receipt:data.receipt};
+    closeCompose(); $('delivery-panel').hidden = false;
+    $('delivery-text').textContent = 'Accepted by Resend. Recipient delivery has not yet been confirmed.';
+    status('Message submitted. Open Sent to view the conversation.');
+  } catch(error) { if (csrf === currentSession) status(error.message); }
+  finally { controls.forEach(el => el.disabled=false); }
+};
+$('check-delivery').onclick = async () => {
+  if (!receipt || !csrf) return;
+  const current = receipt;
+  $('check-delivery').disabled = true;
+  try {
+    const data = await api({action:'delivery',...current});
+    if (receipt !== current || !csrf) return;
+    const labels = {sent:'Sent to mail transport; delivery not yet confirmed.',delivered:'Delivered to the recipient’s mail server.',delivery_delayed:'Delivery delayed.',bounced:'Bounced.',complained:'Marked as spam by recipient.',failed:'Sending failed.',opened:'Reported opened.',clicked:'Reported link click.',scheduled:'Scheduled.',canceled:'Canceled.',suppressed:'Suppressed.',unknown:'Delivery status is unavailable; check Resend’s dashboard.'};
+    $('delivery-text').textContent = labels[data.status] || labels.unknown;
+  } catch(error) { if (receipt === current) status(error.message); }
+  finally { $('check-delivery').disabled = false; }
+};

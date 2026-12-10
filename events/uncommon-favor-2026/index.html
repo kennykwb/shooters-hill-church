@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1227"><title>Uncommon Favor 2026 Programme | Shooters Hill Church</title>
+<meta name="description" content="Browse the four-page Uncommon Favor 2026 programme from Shooters Hill Church.">
+<link rel="icon" href="/assets/church-logo-updated.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1227;color:#f8f2e5;font:1rem/1.5 system-ui,sans-serif}header{background:#101a33;border-bottom:1px solid #35415c}header div,main{max-width:70rem;margin:auto;padding:1rem clamp(1rem,4vw,3rem)}header a{color:#efd59b}main{padding-block:clamp(1.4rem,5vw,3.5rem)}h1{font:clamp(2.2rem,6vw,4rem)/1.05 Georgia,serif;margin:.35rem 0 .6rem}p{margin:.4rem 0 1rem}.date{color:#efd59b}nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.4rem 0}.control{display:inline-flex;align-items:center;min-height:44px;padding:.5rem .85rem;border:1px solid #586682;border-radius:.55rem;color:inherit;text-decoration:none}nav [aria-current=page],.download{background:#efd59b;color:#131a2d;border-color:#efd59b;font-weight:600}.viewer{display:grid;justify-items:center;gap:.75rem;background:#101a33;border:1px solid #35415c;border-radius:1rem;padding:clamp(.6rem,2vw,1.4rem)}figure{margin:0;width:min(100%,37rem)}figure img{display:block;width:100%;height:auto;border-radius:.25rem}figcaption{text-align:center;margin-top:.65rem;color:#dcdfea}.pager{display:flex;gap:.75rem}.download{margin-top:1.25rem}a:focus-visible{outline:3px solid #fff;outline-offset:3px}[hidden]{display:none!important}
+</style></head>
+<body><header><div><a href="/events/">← Shooters Hill Church Events</a></div></header><main>
+<p class="date">December 12, 2026 · Sanctuary Grounds</p><h1>Uncommon Favor 2026</h1><p>From Limitations to Elevation</p>
+<nav aria-label="Programme pages">
+<a class="control" href="#page-1">Front cover</a>
+<a class="control" href="#page-2">First &amp; second sessions</a>
+<a class="control" href="#page-3">After lunch</a>
+<a class="control" href="#page-4">Back cover</a>
+</nav><div class="viewer">
+<figure id="page-1"><a href="page-1.webp" aria-label="Open full-size page 1"><img src="page-1.webp" width="800" height="1236"  alt="Front cover"></a><figcaption>Page 1 of 4</figcaption></figure>
+<figure id="page-2"><a href="page-2.webp" aria-label="Open full-size page 2"><img src="page-2.webp" width="800" height="1236" loading="lazy" alt="Programme for the first and second sessions"></a><figcaption>Page 2 of 4</figcaption></figure>
+<figure id="page-3"><a href="page-3.webp" aria-label="Open full-size page 3"><img src="page-3.webp" width="800" height="1236" loading="lazy" alt="Programme after lunch"></a><figcaption>Page 3 of 4</figcaption></figure>
+<figure id="page-4"><a href="page-4.webp" aria-label="Open full-size page 4"><img src="page-4.webp" width="800" height="1236" loading="lazy" alt="Back cover with church contact details and QR codes"></a><figcaption>Page 4 of 4</figcaption></figure>
+<div class="pager" hidden><a class="control" id="prev">← Previous</a><a class="control" id="next">Next →</a></div>
+</div><a class="control download" href="programme.pdf" download>Download programme PDF ↓</a></main>
+<script>
+const tabs = Array.from(document.querySelectorAll('nav a'));
+const pages = Array.from(document.querySelectorAll('figure'));
+const prev = document.getElementById('prev');
+const next = document.getElementById('next');
+function showPage() {
+  const index = Math.max(0, tabs.findIndex(tab => tab.hash === location.hash));
+  pages.forEach((page, i) => { page.hidden = i !== index; });
+  tabs.forEach((tab, i) => {
+    if (i === index) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  });
+  prev.hidden = index === 0;
+  next.hidden = index === pages.length - 1;
+  prev.href = '#page-' + index;
+  next.href = '#page-' + (index + 2);
+}
+document.querySelector('.pager').hidden = false;
+addEventListener('hashchange', showPage);
+showPage();
+</script></body></html>

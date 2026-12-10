@@ -90,6 +90,7 @@ function eventCard(event) {
     <p class="gathering-date">${event.date}${event.time ? ' · ' + event.time + ' Jamaica time' : ''}</p>
     <h2>${event.title}</h2><p>${event.caption}</p>
     <div class="actions"><a class="btn" href="${maps}" target="_blank" rel="noopener noreferrer">Get directions ↗</a>
+    ${event.id === 'uncommon-favor' ? '<a class="btn" href="/events/uncommon-favor-2026/">View programme</a>' : ''}
     ${event.calendar ? `<a class="btn outline" href="${event.calendar}" download>Add to calendar ↓</a>` : ''}</div>
     <button type="button" class="share-event textlink" data-share="${event.id}">Share event ↗</button>
     <span class="share-status" role="status"></span></div></article>`;

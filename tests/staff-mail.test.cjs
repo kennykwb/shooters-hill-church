@@ -110,12 +110,12 @@ test('attachment upload is authenticated, bounded and isolated; files are reasse
     global.fetch=async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>url.endsWith('/drafts')?{id:draftId}:{id:sentId}}};
     const sent=await request('send',{body:{...mail,attachments:[attachment]},headers});
     assert.equal(sent.code,200);const sentAttachment=JSON.parse(calls[0].options.body).attachments[0];
-    assert.equal(sentAttachment.filename,f.filename);assert.equal(sentAttachment.contentType,f.contentType);assert.ok(Buffer.from(sentAttachment.content,'base64').equals(big));
+    assert.equal(sentAttachment.filename,f.filename);assert.equal(sentAttachment.content_type,f.contentType);assert.equal(sentAttachment.contentType,undefined);assert.ok(Buffer.from(sentAttachment.content,'base64').equals(big));
     assert.equal(store.size,0);
     const small={...f,size:3,filename:'notes.txt',contentType:'text/plain'};
     const part=await request('upload-attachment',{body:{key,files:[small],fileId,index:0,content:'YWJj'},headers});assert.equal(part.code,200);
     const reply=await request('reply',{body:{key,thread:threadId,email:draftId,text:'Reply',attachments:[{...small,parts:[part.data]}]},headers});
-    assert.equal(reply.code,200);assert.equal(JSON.parse(calls.at(-1).options.body).attachments[0].content,'YWJj');assert.equal(store.size,0);
+    assert.equal(reply.code,200);const replyAttachment=JSON.parse(calls.at(-1).options.body).attachments[0];assert.deepEqual(replyAttachment,{filename:'notes.txt',content_type:'text/plain',content:'YWJj'});assert.equal(store.size,0);
   } finally {Object.assign(files.blobs,old);delete process.env.BLOB_READ_WRITE_TOKEN;}
 });
 

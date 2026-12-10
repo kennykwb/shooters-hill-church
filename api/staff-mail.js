@@ -1,4 +1,4 @@
-const { createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
+const { createHash, createHmac, randomBytes, timingSafeEqual, scrypt } = require('node:crypto');
 
 const MAILBOX = 'info@cog7dayshootershill.org';
 const INBOX = 'fe2a8e08-99ea-4291-af5a-0c7281f1140e';
@@ -30,8 +30,17 @@ function session(req) {
 function cookie(res, token, age) {
   res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${age}`);
 }
+const scryptPattern = /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/;
+async function verifyPassword(password) {
+  const stored = process.env.STAFF_MAIL_PASSWORD_HASH || '';
+  if (password.length > 256) return false;
+  if (!scryptPattern.test(stored)) return equal(createHash('sha256').update(password).digest('hex'), stored);
+  const [, salt, expected] = stored.split('$');
+  const actual = await new Promise((resolve,reject) => scrypt(password, Buffer.from(salt,'hex'), 32, {N:32768,r:8,p:3,maxmem:64*1024*1024}, (err,key) => err ? reject(err) : resolve(key)));
+  return equal(actual.toString('hex'), expected);
+}
 function configured() {
-  return Boolean(process.env.RESEND_API_KEY && /^[a-f0-9]{64}$/.test(process.env.STAFF_MAIL_PASSWORD_HASH || '') && process.env.STAFF_MAIL_SESSION_SECRET?.length >= 43);
+  return Boolean(process.env.RESEND_API_KEY && (/^[a-f0-9]{64}$/.test(process.env.STAFF_MAIL_PASSWORD_HASH || '') || scryptPattern.test(process.env.STAFF_MAIL_PASSWORD_HASH || '')) && process.env.STAFF_MAIL_SESSION_SECRET?.length >= 43);
 }
 const addressPattern = /^[^\s@,<>;]+@[^\s@,<>;]+\.[^\s@,<>;]+$/;
 function recipientList(value) {
@@ -90,8 +99,7 @@ module.exports = async function handler(req, res) {
       if (attempt.count >= 5 || attempts.size > 10000) { res.setHeader('Retry-After', '900'); return res.status(429).json({error:'Too many attempts. Please try again in 15 minutes.'}); }
       attempt.count++; attempts.set(ip, attempt);
       const password = typeof body.password === 'string' ? body.password : '';
-      const hash = createHash('sha256').update(password).digest('hex');
-      if (body.email !== MAILBOX || !equal(hash, process.env.STAFF_MAIL_PASSWORD_HASH)) return res.status(401).json({error:'Email or password is incorrect.'});
+      if (body.email !== MAILBOX || !(await verifyPassword(password))) return res.status(401).json({error:'Email or password is incorrect.'});
       attempts.delete(ip);
       const data = {mailbox:MAILBOX, exp:Math.floor(now / 1000) + TTL, csrf:randomBytes(32).toString('base64url')};
       const payload = Buffer.from(JSON.stringify(data)).toString('base64url');

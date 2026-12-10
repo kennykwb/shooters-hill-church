@@ -1,7 +1,11 @@
 const socialIcons={youtube:'<path d="M23 7s-.2-1.6-.9-2.3c-.9-.9-1.9-.9-2.4-1C16.4 3.5 12 3.5 12 3.5s-4.4 0-7.7.2c-.5.1-1.5.1-2.4 1C1.2 5.4 1 7 1 7S.8 8.8.8 10.7v1.8C.8 14.4 1 16 1 16s.2 1.6.9 2.3c.9.9 2.1.9 2.6 1 1.9.2 7.5.2 7.5.2s4.4 0 7.7-.2c.5-.1 1.5-.1 2.4-1 .7-.7.9-2.3.9-2.3s.2-1.6.2-3.5v-1.8C23.2 8.8 23 7 23 7zM9.7 15.3V7.9l6.4 3.7-6.4 3.7z"/>',facebook:'<path d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.7-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.2c-1.2 0-1.5.7-1.5 1.5V12h2.6l-.4 2.9h-2.2v7A10 10 0 0 0 22 12z"/>',instagram:'<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1.2"/>'};
 const socialLinks=[['youtube','YouTube',yt],['facebook','Facebook',fb],['instagram','Instagram',ig]];
 function socials(labelled=false){return `<div class="social-icons" aria-label="Church social media">${socialLinks.map(([key,name,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="Shooters Hill on ${name} (opens in a new tab)" title="${name}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${socialIcons[key]}</svg>${labelled?`<span>${name}</span>`:''}</a>`).join('')}</div>`}
-const strip=document.createElement('div');strip.className='connect-strip';strip.innerHTML=`<span>We are not just a church; we are family!</span>${socials()}`;document.querySelector('header').before(strip);
+const strip=document.createElement('div');strip.className='connect-strip';strip.innerHTML=`<span>We are not just a church; we are family!</span>${socials()}`;
+const stripLinks=strip.querySelector('.social-icons');
+stripLinks.setAttribute('aria-label','Church social media and staff email');
+stripLinks.insertAdjacentHTML('beforeend','<a class="staff-email-shortcut" href="/staff-email/" aria-label="Staff email sign in" title="Staff Email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="m3.5 6 8.5 6.5L20.5 6"/></svg></a>');
+document.querySelector('header').before(strip);
 document.querySelector('.footer-grid>div:first-child').insertAdjacentHTML('beforeend',socials());
 const pagePath = location.pathname.replace(/index.html$/, '');
 const gatherings = [

@@ -220,3 +220,6 @@ button,a{-webkit-tap-highlight-color:transparent}h1,h2,h3{overflow-wrap:break-wo
   .featured-event-media { width: 100%; max-width: 420px; margin: auto; }
   .featured-event-media video { max-height: none; }
 }
+
+/* Keep staff email visible alongside social links on every screen. */
+.connect-strip .social-icons{flex:0 0 auto}.connect-strip>span{min-width:0;overflow-wrap:anywhere}.connect-strip .staff-email-shortcut{color:var(--lime);min-width:44px;min-height:44px}.connect-strip .staff-email-shortcut:focus-visible{outline:2px solid var(--lime);outline-offset:1px}.connect-strip .staff-email-shortcut:hover{background:#ffffff25}

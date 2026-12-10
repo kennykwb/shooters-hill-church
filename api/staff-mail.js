@@ -15,8 +15,13 @@ const TTL = 3600;
 const attempts = new Map();
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 function equal(a, b) {
-  const x = Buffer.from(a || ''), y = Buffer.from(b || '');
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
+}
+function audit(event, result, mailbox) {
+  // Do not log passwords, activation codes, request bodies, IPs, mail content or session tokens.
+  console.info(JSON.stringify({category:'staff-mail-security',event,result,role:account(mailbox)?.role || 'unknown',at:new Date().toISOString()}));
 }
 function signature(value, mailbox, credential) {
   // Preserve existing info session signatures; other accounts have separate keys.
@@ -133,31 +138,33 @@ module.exports = async function handler(req, res) {
       for (const [ip, item] of attempts) if (item.until < now) attempts.delete(ip);
       const ip = String(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown');
       const attempt = attempts.get(ip) || {count:0, until:now + 15 * 60000};
-      if (attempt.count >= 5 || attempts.size > 10000) { res.setHeader('Retry-After', '900'); return res.status(429).json({error:'Too many attempts. Please try again in 15 minutes.'}); }
+      if (attempt.count >= 5 || attempts.size > 10000) { audit('authentication','throttled'); res.setHeader('Retry-After', '900'); return res.status(429).json({error:'Too many attempts. Please try again in 15 minutes.'}); }
       attempt.count++; attempts.set(ip, attempt);
       const password = typeof body.password === 'string' ? body.password : '';
       const mailbox = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-      if (!account(mailbox)) return res.status(401).json({error:'Email or password is incorrect.'});
+      if (!account(mailbox)) { audit('authentication','denied'); return res.status(401).json({error:'Email or password is incorrect.'}); }
       try {
         const credential = await credentialFor(mailbox);
-        if (!(await verifyPassword(password,credential.hash))) return res.status(401).json({error:'Email or password is incorrect.'});
+        if (!(await verifyPassword(password,credential.hash))) { audit('authentication','denied',mailbox); return res.status(401).json({error:'Email or password is incorrect.'}); }
         if (action === 'activate') {
           if (!credential.pending || typeof body.activation !== 'string' || body.activation.length > 128 || !equal(createHash('sha256').update(body.activation.trim()).digest('hex'),credential.activation)) return res.status(401).json({error:'Activation credentials are incorrect or already used.'});
           if (!strongPassword(body.newPassword) || body.newPassword === password) return res.status(400).json({error:'Choose a different password with at least 12 characters, uppercase, lowercase, number and symbol.'});
           const hash = await hashPassword(body.newPassword);
           // Create-only write: even simultaneous activation attempts cannot replace a chosen password.
           await storage.create(account(mailbox).role,{hash});
+          audit('activation','completed',mailbox);
           attempts.delete(ip);
           return issueSession(res,mailbox,hash);
         }
-        if (credential.pending) return res.status(200).json({setupRequired:true,mailbox});
+        if (credential.pending) { audit('activation','required',mailbox); return res.status(200).json({setupRequired:true,mailbox}); }
+        audit('authentication','success',mailbox);
         attempts.delete(ip);
         return issueSession(res,mailbox,credential.hash);
-      } catch { return res.status(503).json({error:'Account setup or sign-in is temporarily unavailable. Contact the administrator if this continues.'}); }
+      } catch { audit('authentication','unavailable',mailbox); return res.status(503).json({error:'Account setup or sign-in is temporarily unavailable. Contact the administrator if this continues.'}); }
     }
     const data = await session(req);
     if (!data || !equal(req.headers['x-csrf-token'], data.csrf)) return res.status(401).json({error:'Please sign in again.'});
-    if (action === 'logout') { cookie(res, '', 0); return res.status(200).json({ok:true}); }
+    if (action === 'logout') { audit('logout','success',data.mailbox); cookie(res, '', 0); return res.status(200).json({ok:true}); }
     if (action === 'upload-attachment') {
       if (!process.env.BLOB_READ_WRITE_TOKEN) return res.status(503).json({error:'Attachment storage is unavailable.'});
       try { return res.status(200).json(await files.stage(data,body)); }
@@ -184,8 +191,9 @@ module.exports = async function handler(req, res) {
         }
         if (!idPattern.test(sent.id || '')) throw new Error('Invalid provider receipt');
         if(staged?.paths.length) {try {await files.blobs.del(staged.paths);} catch { /* A successful send remains successful if staging cleanup fails. */ }}
+        audit('outbound-mail','accepted',data.mailbox);
         return res.status(200).json({id:sent.id, receipt:signature('delivery:' + sent.id,data.mailbox,data.credential), status:'accepted'});
-      } catch { return res.status(502).json({error:'Sending could not be confirmed. Retry the unchanged message to avoid duplicate delivery. Check domain verification and the Sent folder.'}); }
+      } catch { audit('outbound-mail','unconfirmed',data.mailbox); return res.status(502).json({error:'Sending could not be confirmed. Retry the unchanged message to avoid duplicate delivery. Check domain verification and the Sent folder.'}); }
     }
     return res.status(400).json({error:'Unknown action.'});
   }

@@ -107,7 +107,11 @@ async function messages(thread, subject, after) {
 $('login-form').onsubmit = async event => {
   event.preventDefault(); $('sign-in').disabled=true; status('Signing in…');
   try {
-    const email=$('email').value.trim().toLowerCase(), password=$('password').value;
+    const username=$('email').value.trim().toLowerCase();
+    const domain='@cog7dayshootershill.org';
+    const local=username.endsWith(domain) ? username.slice(0,-domain.length) : username;
+    if (!['admin','info','pastor'].includes(local)) throw new Error('Enter your church username: admin, info or pastor.');
+    const email=local+domain, password=$('password').value;
     const data=await api({action:'login'},{email,password});
     if (data.setupRequired) {
       pendingLogin={email,password}; $('password').value=''; $('login-panel').hidden=true;

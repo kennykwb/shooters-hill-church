@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
   <title>Staff Email | Shooters Hill Church</title>
-  <link rel="icon" href="/assets/church-logo-updated.png"><link rel="stylesheet" href="/staff-email/mail.css">
-  <script src="/staff-email/mail.js" defer></script>
+  <link rel="icon" href="/assets/church-logo-updated.png"><link rel="stylesheet" href="/staff-email/mail.css?v=2">
+  <script src="/staff-email/mail.js?v=2" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to email</a>
@@ -14,7 +14,7 @@
   <section id="login-panel" class="login">
     <p class="eyebrow">Church office</p><h1>Staff email</h1><p>Sign in with your church email account.</p>
     <form id="login-form">
-      <label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="username" placeholder="name@cog7dayshootershill.org" required maxlength="254">
+      <label for="email">Username</label><div class="username-field"><input id="email" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Username" required maxlength="254" aria-describedby="username-domain"><span id="username-domain">@cog7dayshootershill.org</span></div>
       <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
       <button id="sign-in" type="submit">Sign in</button>
     </form>

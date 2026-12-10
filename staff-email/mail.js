@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 let csrf = '', expires = 0, threadCursor = '', selectedThread = '', generation = 0, timer;
 function node(tag, text, className) { const el = document.createElement(tag); if (text != null) el.textContent = text; if (className) el.className = className; return el; }
 function status(text) { $('status').textContent = text; }
-let composeKey = '', replyTarget = null, receipt = null;
+let composeKey = '', replyTarget = null, receipt = null, pendingLogin = null;
 function closeCompose() {
   $('composer').hidden = true; $('compose-form').reset(); composeKey = ''; replyTarget = null;
 }
@@ -15,7 +15,12 @@ function openCompose(reply = null) {
   $('to-fields').hidden = !!reply; $('composer').hidden = false;
   $('composer').scrollIntoView({block:'start'}); $(reply ? 'body' : 'to').focus();
 }
+function clearActivation() {
+  pendingLogin = null;
+  $('activation-form').reset(); $('activation-panel').hidden = true;
+}
 function clearSession() {
+  clearActivation(); $('signed-in-address').textContent=''; $('compose-from').textContent=''; $('email').value='';
   closeCompose(); receipt = null; $('delivery-panel').hidden = true; $('delivery-text').textContent = '';
   generation++; csrf = ''; expires = 0; selectedThread = ''; clearTimeout(timer);
   $('threads').replaceChildren(); $('reader').replaceChildren();
@@ -28,11 +33,13 @@ async function api(params, body) {
     body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(['send','reply'].includes(params.action) ? 30000 : 16000)
   });
   const data = await response.json();
-  if (!response.ok) { if (response.status === 401 && params.action !== 'login') clearSession(); throw new Error(data.error || 'Unable to load email.'); }
+  if (!response.ok) { if (response.status === 401 && !['login','activate'].includes(params.action)) clearSession(); throw new Error(data.error || 'Unable to load email.'); }
   return data;
 }
 function date(value) { const d = new Date(value); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-JM',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Jamaica'}); }
 function signedIn(data) {
+  clearActivation(); $('signed-in-address').textContent=data.mailbox; $('compose-from').textContent=data.mailbox;
+  $('folder').value='inbox';
   csrf = data.csrf; expires = data.exp * 1000;
   $('login-panel').hidden = true; $('mail-panel').hidden = false; $('password').value = '';
   clearTimeout(timer); timer = setTimeout(() => { clearSession(); status('Your session has ended. Please sign in again.'); }, Math.max(0, expires-Date.now()));
@@ -99,10 +106,31 @@ async function messages(thread, subject, after) {
 }
 $('login-form').onsubmit = async event => {
   event.preventDefault(); $('sign-in').disabled=true; status('Signing in…');
-  try { const data = await api({action:'login'},{email:$('email').value,password:$('password').value}); signedIn(data); await threads(); }
+  try {
+    const email=$('email').value.trim().toLowerCase(), password=$('password').value;
+    const data=await api({action:'login'},{email,password});
+    if (data.setupRequired) {
+      pendingLogin={email,password}; $('password').value=''; $('login-panel').hidden=true;
+      $('activation-account').textContent=data.mailbox; $('activation-panel').hidden=false;
+      $('activation-code').focus(); status('Choose your permanent password.'); return;
+    }
+    signedIn(data); await threads();
+  }
   catch (error) { status(error.message); $('password').value=''; }
   finally { $('sign-in').disabled=false; }
 };
+$('activation-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!pendingLogin) return;
+  if ($('new-password').value !== $('confirm-password').value) {status('Passwords do not match.'); return;}
+  $('activate').disabled=true; $('cancel-activation').disabled=true;
+  try {
+    const data=await api({action:'activate'},{...pendingLogin,activation:$('activation-code').value,newPassword:$('new-password').value});
+    signedIn(data); await threads();
+  } catch(error) {status(error.message);}
+  finally {$('activate').disabled=false; $('cancel-activation').disabled=false;}
+};
+$('cancel-activation').onclick = () => { clearSession(); status('Sign in again.'); };
 $('sign-out').onclick = async () => { try { await api({action:'logout'},{}); clearSession(); status('Signed out.'); } catch(error) { clearSession(); status('Local email view cleared. Close this browser window to finish signing out if the connection is unavailable.'); } };
 $('folder').onchange = () => threads(); $('refresh').onclick = () => threads(); $('more-threads').onclick = () => threads(true);
 window.addEventListener('pageshow', event => { if (event.persisted) { clearSession(); initialise(); } });

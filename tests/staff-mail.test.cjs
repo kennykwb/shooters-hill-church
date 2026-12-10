@@ -20,7 +20,7 @@ async function request(action='session',options={}) {
 async function login(){const r=await request('login',{body:{email:'info@cog7dayshootershill.org',password}});assert.equal(r.code,200);return {cookie:r.headers['Set-Cookie'].split(';')[0],csrf:r.data.csrf};}
 test('unconfigured endpoint fails closed and never calls provider',async()=>{delete process.env.RESEND_API_KEY;assert.equal((await request('threads')).code,503);assert.equal(calls.length,0)});
 test('anonymous, forged and cross-origin sessions cannot read mail',async()=>{assert.equal((await request('threads')).code,401);assert.equal((await request('threads',{headers:{cookie:'__Host-church_mail=fake.fake'}})).code,401);assert.equal((await request('threads',{headers:{origin:'https://evil.example'}})).code,403);assert.equal(calls.length,0)});
-test('login rejects wrong mailbox and password without leaking credentials',async()=>{const r=await request('login',{body:{email:'admin@cog7dayshootershill.org',password}});assert.equal(r.code,401);assert.equal((await request('login',{body:{email:'info@cog7dayshootershill.org',password:'wrong'}})).code,401);assert.equal(calls.length,0)});
+test('login rejects wrong mailbox and password without leaking credentials',async()=>{const r=await request('login',{body:{email:'unknown@cog7dayshootershill.org',password}});assert.equal(r.code,401);assert.equal((await request('login',{body:{email:'info@cog7dayshootershill.org',password:'wrong'}})).code,401);assert.equal(calls.length,0)});
 test('secure session and fixed inbox access with validated pagination',async()=>{const auth=await login(); const r=await request('threads&inbox=other',{headers:{cookie:auth.cookie}});assert.equal(r.code,200);assert.match(calls[0].url,/\/inboxes\/fe2a8e08-99ea-4291-af5a-0c7281f1140e\/threads/);assert.equal(r.headers['Cache-Control'],'private, no-store, max-age=0');assert.equal((await request('messages&thread=..%2F..',{headers:{cookie:auth.cookie}})).code,400);assert.equal((await request('threads&after=invalid',{headers:{cookie:auth.cookie}})).code,400)});
 test('session cookie is HttpOnly Secure Strict and expires after one hour',async()=>{const r=await request('login',{body:{email:'info@cog7dayshootershill.org',password}});assert.match(r.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Strict; Path=\/; Max-Age=3600/); const payload=Buffer.from(JSON.stringify({mailbox:'info@cog7dayshootershill.org',exp:1,csrf:'expired'})).toString('base64url');const sig=createHmac('sha256',process.env.STAFF_MAIL_SESSION_SECRET+process.env.STAFF_MAIL_PASSWORD_HASH).update(payload).digest('base64url');assert.equal((await request('threads',{headers:{cookie:'__Host-church_mail='+payload+'.'+sig}})).code,401)});
 test('logout requires CSRF token and clears session cookie',async()=>{const auth=await login();assert.equal((await request('logout',{body:{},headers:{cookie:auth.cookie}})).code,401);const r=await request('logout',{body:{},headers:{cookie:auth.cookie,'x-csrf-token':auth.csrf}});assert.equal(r.code,200);assert.match(r.headers['Set-Cookie'],/Max-Age=0/)});
@@ -38,3 +38,43 @@ test('compose creates and sends a draft using the fixed inbox, then signs delive
 test('reply uses the fixed thread and rejects invalid identifiers',async()=>{const a=await login();global.fetch=async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>({id:sentId})}};const body={key:mail.key,text:'Reply',thread:threadId,email:draftId};assert.equal((await request('reply',{body:{...body,thread:'../bad'},headers:writeAuth(a)})).code,400);const r=await request('reply',{body,headers:writeAuth(a)});assert.equal(r.code,200);assert.match(calls[0].url,new RegExp('/threads/'+threadId+'/emails/'+draftId+'/reply$'));assert.equal(JSON.parse(calls[0].options.body).text,'Reply')});
 
 test('salted scrypt password works and old password is rejected',async()=>{const {scryptSync,randomBytes}=require('node:crypto');const salt=randomBytes(16);const p='mock-new-password-only';process.env.STAFF_MAIL_PASSWORD_HASH='scrypt$'+salt.toString('hex')+'$'+scryptSync(p,salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024}).toString('hex');assert.equal((await request('login',{body:{email:'info@cog7dayshootershill.org',password}})).code,401);assert.equal((await request('login',{body:{email:'info@cog7dayshootershill.org',password:p}})).code,200)});
+
+test('separate accounts require activation and isolate mailbox access',async()=>{
+  const storage=require('../lib/staff-credentials');
+  const {scryptSync,randomBytes}=require('node:crypto');
+  const oldRead=storage.read,oldCreate=storage.create;
+  const saved=new Map(),salt=randomBytes(16),temporary='mock-temp-only';
+  const env=['BLOB_READ_WRITE_TOKEN','STAFF_MAIL_TEMP_PASSWORD_HASH','STAFF_MAIL_ACTIVATION_PASTOR','STAFF_MAIL_ACTIVATION_ADMIN'];
+  try {
+    process.env.BLOB_READ_WRITE_TOKEN='mock-only';
+    process.env.STAFF_MAIL_TEMP_PASSWORD_HASH='scrypt$'+salt.toString('hex')+'$'+scryptSync(temporary,salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024}).toString('hex');
+    process.env.STAFF_MAIL_ACTIVATION_PASTOR=createHash('sha256').update('mock-pastor-activation').digest('hex');
+    process.env.STAFF_MAIL_ACTIVATION_ADMIN=createHash('sha256').update('mock-admin-activation').digest('hex');
+    storage.read=async role=>saved.get(role)||null;
+    storage.create=async(role,credential)=>{if(saved.has(role))throw Error('exists');saved.set(role,credential)};
+    const pastor='pastor@cog7dayshootershill.org',admin='admin@cog7dayshootershill.org',newPastor='Pastor-Mock!1234',newAdmin='Admin-Mock!5678';
+    const pending=await request('login',{body:{email:pastor,password:temporary},ip:'pastor-start'});
+    assert.equal(pending.code,200);assert.equal(pending.data.setupRequired,true);assert.equal(pending.headers['Set-Cookie'],undefined);
+    assert.equal((await request('threads')).code,401);
+    const activation={email:pastor,password:temporary,activation:'mock-pastor-activation',newPassword:newPastor};
+    assert.equal((await request('activate',{body:{...activation,activation:'bad'},ip:'invalid-activation'})).code,401);
+    assert.equal((await request('activate',{body:{...activation,newPassword:'weak'},ip:'weak-activation'})).code,400);
+    const pa=await request('activate',{body:activation,ip:'pastor-activate'});assert.equal(pa.code,200);assert.equal(pa.data.mailbox,pastor);
+    const pc=pa.headers['Set-Cookie'].split(';')[0];
+    const session=await request('session',{headers:{cookie:pc}});assert.equal(session.data.mailbox,pastor);assert.equal(session.data.credential,undefined);
+    assert.equal((await request('threads&inbox=b3d91c85-324a-431f-a448-1207b073e218',{headers:{cookie:pc}})).code,200);assert.match(calls.at(-1).url,/ede2ef9c-575c-46ec-ba7f-ab3c66d5ccb4/);
+    assert.equal((await request('login',{body:{email:pastor,password:temporary},ip:'pastor-old'})).code,401);
+    assert.equal((await request('activate',{body:activation,ip:'pastor-replay'})).code,401);
+    assert.equal((await request('login',{body:{email:pastor,password:newPastor},ip:'pastor-new'})).code,200);
+    const aa=await request('activate',{body:{email:admin,password:temporary,activation:'mock-admin-activation',newPassword:newAdmin},ip:'admin-activate'});
+    assert.equal(aa.code,200);const ac=aa.headers['Set-Cookie'].split(';')[0];
+    assert.equal((await request('threads',{headers:{cookie:ac}})).code,200);assert.match(calls.at(-1).url,/b3d91c85-324a-431f-a448-1207b073e218/);
+    assert.equal((await request('login',{body:{email:admin,password:newPastor},ip:'wrong-account'})).code,401);
+    global.fetch=async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>url.endsWith('/drafts')?{id:draftId}:{id:sentId}}};
+    const sent=await request('send',{body:mail,headers:{cookie:pc,'x-csrf-token':pa.data.csrf}});assert.equal(sent.code,200);assert.match(calls.at(-1).url,/ede2ef9c-575c-46ec-ba7f-ab3c66d5ccb4/);
+    assert.equal((await request('delivery&id='+sentId+'&receipt='+encodeURIComponent(sent.data.receipt),{headers:{cookie:ac}})).code,403);
+    storage.read=async()=>{throw Error('unavailable')};assert.equal((await request('login',{body:{email:pastor,password:temporary},ip:'storage-down'})).code,503);
+    assert.equal((await request('threads',{headers:{cookie:pc}})).code,401);
+    const info=await login();assert.equal((await request('threads',{headers:{cookie:info.cookie}})).code,200);assert.match(calls.at(-1).url,/fe2a8e08-99ea-4291-af5a-0c7281f1140e/);
+  } finally {storage.read=oldRead;storage.create=oldCreate;for(const k of env)delete process.env[k];}
+});

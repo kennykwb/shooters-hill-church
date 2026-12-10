@@ -118,3 +118,39 @@ test('attachment upload is authenticated, bounded and isolated; files are reasse
     assert.equal(reply.code,200);assert.equal(JSON.parse(calls.at(-1).options.body).attachments[0].content,'YWJj');assert.equal(store.size,0);
   } finally {Object.assign(files.blobs,old);delete process.env.BLOB_READ_WRITE_TOKEN;}
 });
+
+test('Cloudflare pilot fails closed and binds each signed identity to its own mailbox',async()=>{
+  const {generateKeyPairSync,sign}=require('node:crypto'),access=require('../lib/staff-access');
+  const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+  const jwk={...publicKey.export({format:'jwk'}),kid:'test-access-key',alg:'RS256'};
+  const original=global.fetch;
+  global.fetch=async(url,options)=>url===access.ISSUER+'/cdn-cgi/access/certs'?{ok:true,json:async()=>({keys:[jwk]})}:original(url,options);
+  const encode=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+  const jwt=(email,changes={},algorithm='RS256')=>{
+    const h=encode({alg:algorithm,kid:jwk.kid}), now=Math.floor(Date.now()/1000);
+    const p=encode({iss:access.ISSUER,aud:[access.AUD],type:'app',iat:now,exp:now+180,email,...changes});
+    return h+'.'+p+'.'+sign('RSA-SHA256',Buffer.from(h+'.'+p),privateKey).toString('base64url');
+  };
+  const mailOrigin='https://mail.cog7dayshootershill.org';
+  const headers={host:'mail.cog7dayshootershill.org',origin:mailOrigin};
+  const info='info@cog7dayshootershill.org';
+  const attempt=(token,mailbox=info)=>request('login',{body:{email:mailbox,password},headers:{...headers,'cf-access-jwt-assertion':token},ip:'cf-'+Math.random()});
+  try {
+    assert.equal((await attempt(undefined)).code,403);
+    assert.equal((await attempt(jwt('cogshill@gmail.com',{aud:['wrong']}))).code,403);
+    assert.equal((await attempt(jwt('cogshill@gmail.com',{iss:'https://wrong.example'}))).code,403);
+    assert.equal((await attempt(jwt('cogshill@gmail.com',{exp:1}))).code,403);
+    assert.equal((await attempt(jwt('unknown@example.com'))).code,403);
+    assert.equal((await attempt(jwt('cogshill@gmail.com',{},'none'))).code,403);
+    const token=jwt('cogshill@gmail.com'),parts=token.split('.');
+    assert.equal((await attempt(parts[0]+'.'+parts[1]+'.'+Buffer.alloc(256,1).toString('base64url'))).code,403);
+    assert.equal((await attempt(jwt('kenny.kwb@gmail.com'))).code,401);
+    assert.equal((await attempt(token,'admin@cog7dayshootershill.org')).code,401);
+    const loginResult=await attempt(token);assert.equal(loginResult.code,200);
+    const cookie=loginResult.headers['Set-Cookie'].split(';')[0];
+    assert.equal((await request('threads',{headers:{...headers,cookie}})).code,403);
+    assert.equal((await request('threads',{headers:{...headers,cookie,'cf-access-jwt-assertion':jwt('kenny.kwb@gmail.com')}})).code,401);
+    assert.equal((await request('threads',{headers:{...headers,cookie,'cf-access-jwt-assertion':token}})).code,200);
+    assert.equal(calls.length,1);
+  } finally {global.fetch=original;}
+});

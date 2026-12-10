@@ -78,3 +78,43 @@ test('separate accounts require activation and isolate mailbox access',async()=>
     const info=await login();assert.equal((await request('threads',{headers:{cookie:info.cookie}})).code,200);assert.match(calls.at(-1).url,/fe2a8e08-99ea-4291-af5a-0c7281f1140e/);
   } finally {storage.read=oldRead;storage.create=oldCreate;for(const k of env)delete process.env[k];}
 });
+
+test('attachment upload is authenticated, bounded and isolated; files are reassembled for send and reply',async()=>{
+  const files=require('../lib/staff-attachments'),store=new Map(),old={...files.blobs};
+  const key=mail.key, fileId='55555555-5555-4555-8555-555555555555';
+  const auth=await login(), headers=writeAuth(auth);
+  process.env.BLOB_READ_WRITE_TOKEN='mock-only';
+  try {
+    files.blobs.put=async(p,b)=>store.set(p,Buffer.from(b));
+    files.blobs.get=async p=>{if(!store.has(p))throw Error('missing');return store.get(p)};
+    files.blobs.del=async paths=>{for(const p of paths)store.delete(p)};
+    const big=Buffer.alloc(10000000,77), f={id:fileId,filename:'church-report.pdf',size:big.length,contentType:'application/pdf'};
+    const initial={key,files:[f],fileId,index:0,content:big.subarray(0,files.CHUNK).toString('base64')};
+    assert.equal((await request('upload-attachment',{body:initial})).code,401);
+    assert.equal((await request('upload-attachment',{body:initial,headers:{cookie:auth.cookie}})).code,401);
+    assert.equal((await request('upload-attachment',{body:{...initial,files:[{...f,size:10000001}]},headers})).code,400);
+    assert.equal((await request('upload-attachment',{body:{...initial,files:[f,{...f,id:'66666666-6666-4666-8666-666666666666',size:1}]},headers})).code,400);
+    assert.equal((await request('upload-attachment',{body:{...initial,files:[{...f,filename:'unsafe.exe'}]},headers})).code,400);
+    assert.equal((await request('upload-attachment',{body:{...initial,content:'YQ=='},headers})).code,400);
+    const parts=[];
+    for(let index=0;index<5;index++){
+      const r=await request('upload-attachment',{body:{...initial,index,content:big.subarray(index*files.CHUNK,(index+1)*files.CHUNK).toString('base64')},headers});
+      assert.equal(r.code,200);parts.push(r.data);
+    }
+    const attachment={...f,parts};
+    const other=await login();
+    assert.equal((await request('send',{body:{...mail,attachments:[attachment]},headers:writeAuth(other)})).code,400);
+    assert.equal((await request('send',{body:{...mail,attachments:[{...attachment,filename:'changed.pdf'}]},headers})).code,400);
+    assert.equal((await request('send',{body:{...mail,attachments:[{...attachment,parts:parts.slice(0,4)}]},headers})).code,400);
+    assert.equal(calls.length,0);
+    global.fetch=async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>url.endsWith('/drafts')?{id:draftId}:{id:sentId}}};
+    const sent=await request('send',{body:{...mail,attachments:[attachment]},headers});
+    assert.equal(sent.code,200);const sentAttachment=JSON.parse(calls[0].options.body).attachments[0];
+    assert.equal(sentAttachment.filename,f.filename);assert.equal(sentAttachment.contentType,f.contentType);assert.ok(Buffer.from(sentAttachment.content,'base64').equals(big));
+    assert.equal(store.size,0);
+    const small={...f,size:3,filename:'notes.txt',contentType:'text/plain'};
+    const part=await request('upload-attachment',{body:{key,files:[small],fileId,index:0,content:'YWJj'},headers});assert.equal(part.code,200);
+    const reply=await request('reply',{body:{key,thread:threadId,email:draftId,text:'Reply',attachments:[{...small,parts:[part.data]}]},headers});
+    assert.equal(reply.code,200);assert.equal(JSON.parse(calls.at(-1).options.body).attachments[0].content,'YWJj');assert.equal(store.size,0);
+  } finally {Object.assign(files.blobs,old);delete process.env.BLOB_READ_WRITE_TOKEN;}
+});

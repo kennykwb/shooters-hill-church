@@ -4,7 +4,10 @@ let csrf = '', expires = 0, threadCursor = '', selectedThread = '', generation =
 function node(tag, text, className) { const el = document.createElement(tag); if (text != null) el.textContent = text; if (className) el.className = className; return el; }
 function status(text) { $('status').textContent = text; }
 let composeKey = '', replyTarget = null, receipt = null, pendingLogin = null;
+let attachedFiles=[];
+const ATTACH_LIMIT=10000000, ATTACH_CHUNK=2000000;
 function closeCompose() {
+  attachedFiles=[]; renderAttachments();
   $('composer').hidden = true; $('compose-form').reset(); composeKey = ''; replyTarget = null;
 }
 function openCompose(reply = null) {
@@ -30,7 +33,7 @@ async function api(params, body) {
   const response = await fetch('/api/staff-mail/?' + new URLSearchParams(params), {
     method: body ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store',
     headers: body ? {'Content-Type':'application/json','X-CSRF-Token':csrf} : {},
-    body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(['send','reply'].includes(params.action) ? 30000 : 16000)
+    body: body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(['send','reply'].includes(params.action) ? 95000 : params.action==='upload-attachment' ? 25000 : 16000)
   });
   const data = await response.json();
   if (!response.ok) { if (response.status === 401 && !['login','activate'].includes(params.action)) clearSession(); throw new Error(data.error || 'Unable to load email.'); }
@@ -143,6 +146,43 @@ async function initialise() { try { const data = await api({action:'session'}); 
 initialise();
 $('compose').onclick = () => openCompose();
 $('cancel-compose').onclick = () => { if (!$('body').value || window.confirm('Discard this unsent message?')) closeCompose(); };
+function renderAttachments() {
+  const list=$('attachment-list');list.replaceChildren();
+  for(const entry of attachedFiles) {
+    const item=node('li');item.append(node('span',entry.file.name+' ('+(entry.file.size/1000000).toFixed(2)+' MB)'));
+    const remove=node('button','Remove','secondary');remove.type='button';remove.setAttribute('aria-label','Remove '+entry.file.name);
+    remove.onclick=()=>{if($('send').disabled)return;attachedFiles=attachedFiles.filter(x=>x.id!==entry.id);renderAttachments();};item.append(remove);list.append(item);
+  }
+  $('attachment-total').textContent=(attachedFiles.reduce((n,e)=>n+e.file.size,0)/1000000).toFixed(2)+' MB of 10 MB';
+}
+$('attachments').onchange=()=>{
+  const selected=[...$('attachments').files];$('attachments').value='';
+  if(selected.some(f=>f.size===0||f.name.length>200||/\.(exe|com|bat|cmd|msi|scr|ps1|vbs|js|jar|hta|lnk|pif|cpl|dll|reg|sh|apk|iso)$/i.test(f.name))){status('Empty files and unsafe executable file types cannot be attached.');return;}
+  if(attachedFiles.length+selected.length>10||attachedFiles.reduce((n,e)=>n+e.file.size,0)+selected.reduce((n,f)=>n+f.size,0)>ATTACH_LIMIT){status('Attachments must not exceed 10 MB in total (up to 10 files).');return;}
+  attachedFiles.push(...selected.map(file=>({file,id:crypto.randomUUID()})));renderAttachments();status('');
+};
+async function encodeChunk(blob) {
+  const bytes=new Uint8Array(await blob.arrayBuffer());let s='';
+  for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(s);
+}
+async function uploadAttachments(entries,key,session) {
+  const files=entries.map(e=>({id:e.id,filename:e.file.name,size:e.file.size,contentType:e.file.type||'application/octet-stream'}));
+  const out=[];let done=0,total=files.reduce((n,f)=>n+f.size,0);
+  for(let i=0;i<entries.length;i++){
+    const f=files[i],parts=[];
+    for(let offset=0,index=0;offset<f.size;offset+=ATTACH_CHUNK,index++){
+      if(csrf!==session)throw Error('Session changed. Sign in again.');
+      const chunk=entries[i].file.slice(offset,offset+ATTACH_CHUNK);
+      status('Uploading attachments… '+Math.round(done/total*100)+'%');
+      const content=await encodeChunk(chunk);
+      parts.push(await api({action:'upload-attachment'},{key,files,fileId:f.id,index,content}));
+      done+=chunk.size;
+    }
+    out.push({...f,parts});
+  }
+  return out;
+}
 function addresses(id) { return $(id).value.split(',').map(x=>x.trim()).filter(Boolean); }
 $('compose-form').onsubmit = async event => {
   event.preventDefault();
@@ -153,11 +193,14 @@ $('compose-form').onsubmit = async event => {
   else Object.assign(payload,{to:addresses('to'),subject:$('subject').value});
   const target = replyTarget ? 'the original sender' : payload.to.join(', ');
   if (!target || !payload.text.trim() || (!replyTarget && !payload.subject.trim())) { status('Enter the recipients, subject and message.'); return; }
-  if (!window.confirm('Send this email to ' + target + (payload.cc.length ? '\nCc: '+payload.cc.join(', ') : '') + (payload.bcc.length ? '\nBcc: '+payload.bcc.join(', ') : '') + '? A sent email cannot be recalled.')) return;
+  if (!window.confirm('Send this email to ' + target + (payload.cc.length ? '\nCc: '+payload.cc.join(', ') : '') + (payload.bcc.length ? '\nBcc: '+payload.bcc.join(', ') : '') + (attachedFiles.length ? '\nAttachments: '+attachedFiles.map(e=>e.file.name).join(', ') : '') + '? A sent email cannot be recalled.')) return;
   const currentSession = csrf;
   const controls = [...$('compose-form').querySelectorAll('input,textarea,button'),$('compose')];
   controls.forEach(el => el.disabled=true); status('Submitting message to Resend…');
   try {
+    if(attachedFiles.length) payload.attachments=await uploadAttachments([...attachedFiles],composeKey,currentSession);
+    if(csrf!==currentSession)return;
+    status('Submitting message to Resend…');
     const data = await api({action},payload);
     if (csrf !== currentSession) return;
     receipt = {id:data.id,receipt:data.receipt};

@@ -12,19 +12,23 @@
 <header><a class="brand" href="/"><img src="/assets/church-logo-updated.png" alt=""><span>Shooters Hill<span class="subtitle">The Church of God (Seventh Day)</span></span></a><a href="/">Return to website ↗</a></header>
 <main id="main">
   <section id="login-panel" class="login">
-    <p class="eyebrow">Church office</p><h1>Staff email</h1><p>The shared mailbox for our pastor and secretary.</p>
+    <p class="eyebrow">Church office</p><h1>Staff email</h1><p>Sign in with your church email account.</p>
     <form id="login-form">
-      <label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="username" value="info@cog7dayshootershill.org" readonly>
+      <label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="username" placeholder="name@cog7dayshootershill.org" required maxlength="254">
       <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
       <button id="sign-in" type="submit">Sign in</button>
     </form>
     <p class="small">Access is for authorised church staff. Contact the church administrator if you need help signing in.</p>
   </section>
+  <section id="activation-panel" class="login" hidden>
+    <p class="eyebrow">First login</p><h1>Create your password</h1><p id="activation-account"></p><p>Enter your private activation code and choose a new password with at least 12 characters, including uppercase, lowercase, a number and a symbol.</p>
+    <form id="activation-form"><label for="activation-code">One-time activation code</label><input id="activation-code" type="password" autocomplete="off" required maxlength="128"><label for="new-password">New password</label><input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"><label for="confirm-password">Confirm password</label><input id="confirm-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"><button id="activate" type="submit">Set password and sign in</button><button id="cancel-activation" type="button" class="secondary">Back to sign in</button></form>
+  </section>
   <section id="mail-panel" hidden>
-    <div class="mail-heading"><div><p class="eyebrow">Church office</p><h1>Staff email</h1><p>info@cog7dayshootershill.org</p></div><button id="sign-out" class="secondary">Sign out</button></div>
+    <div class="mail-heading"><div><p class="eyebrow">Church office</p><h1>Staff email</h1><p id="signed-in-address"></p></div><button id="sign-out" class="secondary">Sign out</button></div>
     <div class="toolbar"><label for="folder">Folder</label><select id="folder"><option value="inbox">Inbox</option><option value="sent">Sent</option><option value="archive">Archive</option><option value="spam">Spam</option><option value="trash">Trash</option></select><button id="refresh" class="secondary">Refresh</button><button id="compose" type="button">+ Compose</button></div>
     <section id="composer" class="composer" hidden aria-labelledby="compose-title">
-      <h2 id="compose-title">New message</h2><p class="small">From: info@cog7dayshootershill.org</p>
+      <h2 id="compose-title">New message</h2><p class="small">From: <span id="compose-from"></span></p>
       <form id="compose-form">
         <div id="to-fields"><label for="to">To (comma-separated addresses)</label><input id="to" type="text" maxlength="2500">
         <label for="subject">Subject</label><input id="subject" maxlength="200"></div>

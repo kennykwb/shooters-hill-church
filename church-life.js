@@ -19,82 +19,18 @@ const gatherings = [
     image: '/assets/evening-of-information-2026.jpg',
     calendar: '/evening-of-information.ics'
   },
-  {
-    id: 'uncommon-favor',
-    eventDate: '2026-12-12',
-    title: 'Uncommon Favor 2026',
-    date: 'Saturday, 12 December 2026',
-    time: '9:30 am',
-    caption: 'Join our church family for the 11th staging of Uncommon Favor. This year’s theme is “From Limitations to Elevation.” Gather with us in Shooters Hill, Bull Bay, St. Andrew, or follow our official channels for livestream updates.',
-    image: '/assets/uncommon-favor-2026.jpg',
-    calendar: '/uncommon-favor-2026.ics'
-  }
+
 ];
 
-
-const portraitFlyers = [
-  ['nicola', 'Nicola Cruickshank'],
-  ['taysha', 'Taysha McLean'],
-  ['miesha', 'Miesha Green-Codling'],
-  ['tajae', 'Tajáe Walker'],
-  ['ludisha', 'Ludisha Walker'],
-  ['natty', 'Charlton Natty'],
-  ['salome', 'Salome Gilburn-Lewis', 1086, 1448],
-  ['ralique', 'Ralique Grant', 1086, 1448],
-  ['odean', 'Pastor O’Dean Bailey', 1086, 1448]
-];
-
-function portraitCarousel(event) {
-  if (event.id !== 'uncommon-favor') return '';
-  return `<div class="portrait-carousel" role="region" aria-label="Uncommon Favor featured participants" aria-roledescription="carousel">
-    <h3>Featuring</h3>
-    <div class="portrait-track" id="uncommon-portraits" tabindex="0" aria-label="Portrait flyers. Swipe or use the arrow keys to browse.">
-      ${portraitFlyers.map(([slug, name, width = 1199, height = 1312]) => `<a class="portrait-slide" href="/assets/uncommon-favor-${slug}.jpg" data-flyer="uncommon-favor" aria-label="View full ${name} flyer">
-        <img src="/assets/uncommon-favor-${slug}.jpg" loading="lazy" alt="Uncommon Favor 2026 featuring ${name}" width="${width}" height="${height}">
-      </a>`).join('')}
-    </div>
-    <div class="portrait-controls">
-      <button type="button" data-portrait-step="-1" aria-label="Previous portrait flyer" aria-controls="uncommon-portraits">←</button>
-      <span class="portrait-count" role="status">1 / ${portraitFlyers.length}</span>
-      <button type="button" data-portrait-step="1" aria-label="Next portrait flyer" aria-controls="uncommon-portraits">→</button>
-    </div>
-  </div>`;
-}
-
-function mountPortraitCarousels() {
-  document.querySelectorAll('.portrait-carousel').forEach(carousel => {
-    const track = carousel.querySelector('.portrait-track');
-    const slides = Array.from(track.children);
-    const count = carousel.querySelector('.portrait-count');
-    const currentIndex = () => Math.round(track.scrollLeft / track.clientWidth);
-    const move = step => {
-      const index = (currentIndex() + step + slides.length) % slides.length;
-      track.scrollTo({left: index * track.clientWidth, behavior: 'instant'});
-    };
-    carousel.querySelectorAll('[data-portrait-step]').forEach(button => {
-      button.onclick = () => move(Number(button.dataset.portraitStep));
-    });
-    track.addEventListener('scroll', () => {
-      count.textContent = `${currentIndex() + 1} / ${slides.length}`;
-    }, {passive: true});
-    track.addEventListener('keydown', e => {
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        move(e.key === 'ArrowLeft' ? -1 : 1);
-      }
-    });
-  });
-}
 
 function eventCard(event) {
   const artwork = event.image
     ? `<a class="gathering-art" href="${event.image}" data-flyer="${event.id}" aria-label="View full ${event.title} flyer"><img loading="lazy" src="${event.image}" alt="${event.alt || event.title + ' flyer'}"></a>`
     : `<div class="gathering-type" aria-hidden="true"><img src="/assets/church-logo-updated.png" alt=""></div>`;
-  return `<article class="gathering" id="${event.id}">${artwork}${portraitCarousel(event)}<div class="gathering-body">
+  return `<article class="gathering" id="${event.id}">${artwork}<div class="gathering-body">
     <p class="gathering-date">${event.date}${event.time ? ' · ' + event.time + ' Jamaica time' : ''}</p>
     <h2>${event.title}</h2><p>${event.caption}</p>
     <div class="actions"><a class="btn" href="${maps}" target="_blank" rel="noopener noreferrer">Get directions ↗</a>
-    ${event.id === 'uncommon-favor' ? '<a class="btn" href="/events/uncommon-favor-2026/">View programme</a>' : ''}
     ${event.calendar ? `<a class="btn outline" href="${event.calendar}" download>Add to calendar ↓</a>` : ''}</div>
     <button type="button" class="share-event textlink" data-share="${event.id}">Share event ↗</button>
     <span class="share-status" role="status"></span></div></article>`;
@@ -106,7 +42,7 @@ const jamaicaCalendar = new Intl.DateTimeFormat('en-CA', {
 
 function upcomingGatherings(now = new Date()) {
   const date = calendarDayKey(now);
-  return gatherings.filter(event => event.eventDate >= date);
+  return gatherings.filter(event => typeof event.eventDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.eventDate) && event.eventDate >= date).sort((a,b)=>a.eventDate.localeCompare(b.eventDate));
 }
 
 function gatheringsSection() {
@@ -264,6 +200,7 @@ function applyChurchPosts(posts) {
   for (const post of posts.filter(post => post.kind === 'event' && post.title)) {
     const existing = gatherings.find(event => post._id.startsWith('event-' + event.id + '-'));
     const eventDate = post.date || existing?.eventDate;
+    if (typeof eventDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || eventDate < calendarDayKey()) continue;
     const date = new Date(eventDate);
     const event = {
       ...existing,
@@ -301,7 +238,6 @@ async function connectChurchContent() {
   } catch (error) {
     console.warn('Using local church content because Sanity could not load.', error);
   }
-  mountPortraitCarousels();
   document.querySelectorAll('[data-flyer]').forEach(link => {
     const flyerUrl = link.getAttribute("href");
     const flyerAlt = link.querySelector("img").alt;
@@ -329,3 +265,13 @@ async function connectChurchContent() {
 }
 
 connectChurchContent();
+
+/* Re-evaluate published events on Jamaica date rollover even in a tab left open.
+   All upcoming-event surfaces share upcomingGatherings(); photo memories are separate. */
+if (['/', '/events/', '/updates/'].includes(pagePath)) {
+  const loadedDay=calendarDayKey();
+  function checkEventDate(){if(calendarDayKey()!==loadedDay)location.reload();}
+  setInterval(checkEventDate,30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkEventDate();});
+  window.addEventListener('pageshow',checkEventDate);
+}

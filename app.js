@@ -199,7 +199,7 @@ if (servicePlayer) {
   setPlaying(playing);
 })();
 
-/* The official YouVersion daily passage, always in NKJV when available. */
+/* The official YouVersion daily passage, always in KJV when available. */
 (function mountDailyScripture(){
   const root=document.querySelector('.daily-scripture');
   if(!root)return;
@@ -225,8 +225,8 @@ if (servicePlayer) {
       const response=await fetch('/api/verse-of-day/',{signal:AbortSignal.timeout(12000)});
       if(!response.ok)throw Error('Verse unavailable');
       const data=await response.json();
-      if(dayKey()!==today||data.date!==today||data.version!=='NKJV'||!data.text||!data.reference||!data.copyright||!/^https:\/\/www\.bible\.com\/bible\/114\//.test(data.url))throw Error('Invalid daily verse');
-      verse.textContent=data.text;reference.textContent=data.reference+' (NKJV)';copyright.textContent=data.copyright;
+      if(dayKey()!==today||data.date!==today||data.version!=='KJV'||!data.text||!data.reference||!data.copyright||!/^https:\/\/www\.bible\.com\/bible\/1\//.test(data.url))throw Error('Invalid daily verse');
+      verse.textContent=data.text;reference.textContent=data.reference+' (KJV)';copyright.textContent=data.copyright;
       link.href=data.url;link.textContent='Read in the Bible App ↗';
       verse.hidden=reference.hidden=copyright.hidden=false;status.hidden=true;loadedDay=today;
     }catch{fallback();}finally{busy=false;}

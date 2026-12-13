@@ -1,6 +1,6 @@
 // Official YouVersion Platform API; no keys or upstream errors exposed to visitors.
 const BASE='https://api.youversion.com/v1';
-const BIBLE=114;
+const BIBLE=1;
 const timezone='America/Jamaica';
 function jamaicaDay(now){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
@@ -23,11 +23,11 @@ module.exports=async function handler(req,res){
     const {date,day}=jamaicaDay(new Date());
     const [selection,version]=await Promise.all([get('/verse-of-the-days/'+day,key),get('/bibles/'+BIBLE,key)]);
     const id=selection.passage_id;
-    if(selection.day!==day||typeof id!=='string'||!/^[1-3A-Z][A-Z0-9]{2}\.\d+\.\d+(?:-\d+)?$/.test(id)||version.id!==BIBLE||version.abbreviation!=='NKJV')throw Error('Unexpected version or passage');
+    if(selection.day!==day||typeof id!=='string'||!/^[1-3A-Z][A-Z0-9]{2}\.\d+\.\d+(?:-\d+)?$/.test(id)||version.id!==BIBLE||version.abbreviation!=='KJV')throw Error('Unexpected version or passage');
     const attribution=String(version.copyright||version.promotional_content||'').trim();
     const passage=await get('/bibles/'+BIBLE+'/passages/'+encodeURIComponent(id)+'?format=text',key);
     if(!attribution||typeof passage.content!=='string'||!passage.content.trim()||typeof passage.reference!=='string'||!passage.reference.trim())throw Error('Incomplete passage');
     if(jamaicaDay(new Date()).date!==date)throw Error('Date changed during request');
-    return res.status(200).json({date,version:'NKJV',text:passage.content,reference:passage.reference,copyright:attribution,url:'https://www.bible.com/bible/114/'+encodeURIComponent(id)+'.NKJV'});
+    return res.status(200).json({date,version:'KJV',text:passage.content,reference:passage.reference,copyright:attribution,url:'https://www.bible.com/bible/1/'+encodeURIComponent(id)+'.KJV'});
   }catch(error){console.warn('Daily scripture unavailable', ['Unexpected version or passage','Incomplete passage','Date changed during request','YouVersion request failed'].includes(error?.message)?error.message:'Network or response error');return res.status(503).json({error:'Daily scripture temporarily unavailable'});}
 };

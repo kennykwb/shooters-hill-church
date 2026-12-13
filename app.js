@@ -4,22 +4,46 @@ const brand=`<img class="church-logo" src="/assets/church-logo-updated.png" alt=
 const button=(label,url,style='')=>`<a class="btn ${style}" href="${url}">${label} <span aria-hidden="true">↗</span></a>`;
 const heading=(tag,title,desc)=>`<div class="pagehead"><div class="eyebrow">${tag}</div><h1>${title}</h1><p>${desc}</p></div>`;
 const visit=`<section class="visit"><div><span class="eyebrow">There’s a place for you</span><h2>Come worship<br><em>with us.</em></h2><p>Saturdays · 9:30 am–4:00 pm<br>Shooters Hill, Jamaica</p></div>${button('Plan your visit','/contact/')}</section>`;
-const home=`<section class="featured-event" aria-labelledby="featured-event-title">
-  <div class="featured-event-copy">
-    <span class="eyebrow">Featured event · 12 December 2026</span>
-    <h1 id="featured-event-title">Uncommon Favor <em>2026</em></h1>
-    <p>From Limitations to Elevation</p>
-    <p>Join us at Shooters Hill, Bull Bay, St. Andrew.<br>Saturday, 12 December · 9:30 am Jamaica time.</p>
-    <a class="btn light" href="/events/#uncommon-favor">Explore the event ↗</a>
-  </div>
-  <div class="featured-event-media">
-    <video controls playsinline preload="metadata" poster="/assets/uncommon-favor-2026.jpg" width="512" height="910" aria-label="Uncommon Favor 2026 event slideshow with music">
-      <source src="/assets/uncommon-favor-featured.mp4" type="video/mp4">
-      <a href="/assets/uncommon-favor-featured.mp4">Watch the Uncommon Favor event slideshow</a>
-    </video>
-    <p>Press play to watch with music.</p>
-  </div>
-</section><div class="service-bar"><span><strong>Let’s spend Sabbath together.</strong></span><span>SATURDAYS &nbsp; 9:30 AM–4:00 PM</span><a href="${maps}" target="_blank" rel="noopener">SHOOTERS HILL, JAMAICA ↗</a></div><section class="intro"><div class="eyebrow">Welcome to Shooters Hill</div><div><h2>Rooted in faith.<br><em>Growing together.</em></h2><p>We are the Shooters Hill branch of the wider Church of God (Seventh Day) Conference. Whether you’re visiting for the first time or returning to worship, you are welcome to join us.</p><a class="textlink" href="/about/">Get to know us ↗</a></div></section><section class="split"><img src="/assets/congregation.jpg" alt="Members of the Shooters Hill congregation gathered at church" loading="lazy"><div><span class="eyebrow">Life in community</span><h2>More than a place.<br><em>A people.</em></h2><p>Make time for worship, encouragement, and fellowship. There is something special about gathering together.</p><a class="textlink" href="/ministries/">Explore church life ↗</a></div></section><section><div class="section-heading"><div><span class="eyebrow">Your next step</span><h2>Connect with us.</h2></div><a class="textlink" href="/events/">View gatherings ↗</a></div><div class="cards"><article class="card"><span class="number">01</span><h3>Join us this Sabbath</h3><p>Gather with us in Shooters Hill on Saturdays, from 9:30 am to 4:00 pm.</p><a class="textlink" href="/contact/">Find your way ↗</a></article><article class="card"><span class="number">02</span><h3>Worship from wherever</h3><p>Watch the Sabbath livestream here or catch up on a previous service.</p><a class="textlink" href="/watch/">Watch online ↗</a></article><article class="card"><span class="number">03</span><h3>Stay connected</h3><p>Follow our church on Facebook and Instagram for updates and encouragement.</p><a class="textlink" href="${fb}" target="_blank" rel="noopener">Church updates ↗</a></article></div></section>${visit}`;
+const highlightSlides=[
+  {
+    "src": "https://cdn.sanity.io/images/l7aiz2j9/production/8b80a4a3d9f21083a1fbb451fd112715b751547c-1600x1200.webp",
+    "title": "United in Faith",
+    "caption": "A congregation gathered in expectation and fellowship.",
+    "alt": "Congregation seated together during Uncommon Favor 2026"
+  },
+  {
+    "src": "https://cdn.sanity.io/images/l7aiz2j9/production/5c07a2b0ffac7f11169d8c015b08a5d02b1f0599-1600x1200.webp",
+    "title": "Hearts Lifted in Worship",
+    "caption": "A powerful moment of praise and thanksgiving.",
+    "alt": "Worshippers standing and raising their hands in praise"
+  },
+  {
+    "src": "https://cdn.sanity.io/images/l7aiz2j9/production/6ea61bdaaa70a29a0c4db2fd6cdd67fceed55ecb-1600x1200.webp",
+    "title": "Together in His Presence",
+    "caption": "Sharing the joy of worship as one church family.",
+    "alt": "Church members seated together in the sanctuary"
+  },
+  {
+    "src": "https://cdn.sanity.io/images/l7aiz2j9/production/1e4ad5fa9f0f5950b372afc97dd8948b380116cf-1600x1200.webp",
+    "title": "Serving Through Music",
+    "caption": "Using our gifts and talents to glorify God.",
+    "alt": "Church musicians playing keyboards and guitar"
+  }
+];
+const highlightsMarkup=`<section class="home-highlights" aria-labelledby="highlights-title">
+  <div class="highlights-heading"><span class="eyebrow">Church life · 12 December 2026 · Event highlights</span>
+  <h1 id="highlights-title">Uncommon Favor <em>2026</em></h1>
+  <p>Moments of faith, worship and fellowship. From Limitations to Elevation.</p></div>
+  <div class="highlights-carousel" role="region" aria-label="Uncommon Favor photo highlights" aria-roledescription="carousel">
+    ${highlightSlides.map((slide,index)=>`<figure class="highlight-slide" ${index ? 'hidden' : ''} aria-label="${index+1} of ${highlightSlides.length}">
+      <picture><source media="(max-width: 700px)" srcset="${slide.src}?w=800&amp;q=85&amp;auto=format"><img src="${slide.src}" alt="${slide.alt}" width="1600" height="1200" ${index ? 'loading="lazy"' : 'fetchpriority="high"'} decoding="async"></picture>
+      <figcaption><strong>${slide.title}</strong><span>${slide.caption}</span></figcaption></figure>`).join('')}
+    <div class="highlight-controls"><button type="button" data-highlight-prev aria-label="Previous photo">‹</button>
+      <span data-highlight-count aria-live="off">1 / ${highlightSlides.length}</span>
+      <button type="button" data-highlight-next aria-label="Next photo">›</button>
+      <button type="button" data-highlight-toggle>Pause slideshow</button>
+    </div></div></section>`;
+const home=`${highlightsMarkup}<div class="service-bar"><span><strong>Let’s spend Sabbath together.</strong></span><span>SATURDAYS &nbsp; 9:30 AM–4:00 PM</span><a href="${maps}" target="_blank" rel="noopener">SHOOTERS HILL, JAMAICA ↗</a></div><section class="intro"><div class="eyebrow">Welcome to Shooters Hill</div><div><h2>Rooted in faith.<br><em>Growing together.</em></h2><p>We are the Shooters Hill branch of the wider Church of God (Seventh Day) Conference. Whether you’re visiting for the first time or returning to worship, you are welcome to join us.</p><a class="textlink" href="/about/">Get to know us ↗</a></div></section><section class="split"><img src="/assets/congregation.jpg" alt="Members of the Shooters Hill congregation gathered at church" loading="lazy"><div><span class="eyebrow">Life in community</span><h2>More than a place.<br><em>A people.</em></h2><p>Make time for worship, encouragement, and fellowship. There is something special about gathering together.</p><a class="textlink" href="/ministries/">Explore church life ↗</a></div></section><section><div class="section-heading"><div><span class="eyebrow">Your next step</span><h2>Connect with us.</h2></div><a class="textlink" href="/events/">View gatherings ↗</a></div><div class="cards"><article class="card"><span class="number">01</span><h3>Join us this Sabbath</h3><p>Gather with us in Shooters Hill on Saturdays, from 9:30 am to 4:00 pm.</p><a class="textlink" href="/contact/">Find your way ↗</a></article><article class="card"><span class="number">02</span><h3>Worship from wherever</h3><p>Watch the Sabbath livestream here or catch up on a previous service.</p><a class="textlink" href="/watch/">Watch online ↗</a></article><article class="card"><span class="number">03</span><h3>Stay connected</h3><p>Follow our church on Facebook and Instagram for updates and encouragement.</p><a class="textlink" href="${fb}" target="_blank" rel="noopener">Church updates ↗</a></article></div></section>${visit}`;
 const about=heading('Our church','A church.<br><em>A family.</em>','We are not just a church; we are family!')+`<section class="two-col"><div><span class="eyebrow">Shooters Hill · Jamaica</span><h2>A local church.<br><em>A wider family.</em></h2><p>Welcome to The Church of God (Seventh Day), Shooters Hill. We are a local branch of the Jamaica Conference, gathering on Saturdays for worship and fellowship.</p><p>Our shared faith centres on Jesus Christ, the teaching of the Bible, and the seventh-day Sabbath. Come and get to know our church family.</p>${button('Visit Shooters Hill','/contact/')}</div><img src="/assets/congregation.jpg" alt="Shooters Hill church congregation" style="width:100%;height:470px;object-fit:cover"></section><section class="dark"><span class="eyebrow">Our shared purpose</span><h2>Follow Jesus.<br><em>Serve together.</em></h2><p>As part of the Jamaica Conference, we share a mission to make disciples and equip people for service. We seek to express our faith through worship, compassion, sharing the gospel, fellowship, and discipleship.</p><a class="textlink" href="https://www.cog7dayjamaica.com/whatwedo" target="_blank" rel="noopener">Explore our Conference’s approach ↗</a></section><section><div class="section-heading"><div><span class="eyebrow">Our foundation</span><h2>What we believe.</h2></div><a class="textlink" href="https://www.cog7dayjamaica.com/doctrine" target="_blank" rel="noopener">Read the full statement of faith ↗</a></div><p>This introduction summarises the Jamaica Conference’s published beliefs.</p><div class="cards"><article class="card"><span class="number">01</span><h3>Jesus at the centre</h3><p>Jesus Christ is the head of the Church and the focus of our faith. Salvation comes by God’s grace through faith in Him.</p></article><article class="card"><span class="number">02</span><h3>Guided by Scripture</h3><p>The Old and New Testaments are God’s inspired Word and our authority for faith and daily life.</p></article><article class="card"><span class="number">03</span><h3>The Sabbath</h3><p>The seventh-day Sabbath is a gift for rest, worship, and doing good.</p></article></div><details><summary>Life in the Spirit</summary><p>We seek the Holy Spirit’s guidance and power for daily living and service, with faith, obedience, and love as evidence of His work.</p></details><details><summary>Baptism and the Lord’s Supper</summary><p>The Conference teaches baptism by immersion following faith and repentance, and an annual Lord’s Supper accompanied by footwashing.</p></details><details><summary>Our hope in Christ</summary><p>We look forward to Jesus Christ’s return and God’s eternal kingdom.</p></details><a class="textlink" href="https://www.cog7dayjamaica.com/whoweare" target="_blank" rel="noopener">Our identity as believers ↗</a></section><section class="history"><div class="eyebrow">Our wider church story</div><h2>Our roots in Jamaica.</h2><p>The following milestones describe the Jamaica Conference’s history, rather than the founding of the Shooters Hill branch.</p><div class="cards"><article class="card"><span class="number">1930</span><h3>A beginning in a home</h3><p>At Hannah Smith’s invitation, Elder James Murray came from Trinidad on June 14, 1930. Prayer meetings and Bible studies began at her home on Long Mountain Road, now Mountain View Avenue.</p></article><article class="card"><span class="number">1931–33</span><h3>A growing fellowship</h3><p>As the congregation grew, the church sought a site for a building. Elder Charles J. Ellis joined the work and supervised it under Elder Murray’s direction.</p></article><article class="card"><span class="number">1933</span><h3>Caribbean connections</h3><p>On November 4, 1933, Elder Ellis was appointed the British West Indies representative by the General Conference in Salem, West Virginia. He later became the recognised Caribbean leader after Elder Murray’s death.</p></article></div><a class="textlink" href="https://www.cog7dayjamaica.com/history" target="_blank" rel="noopener">Read the Conference history ↗</a></section>`+visit;
 const ministries=heading('Church life','Many gifts.<br><em>One family.</em>','Growing in faith, encouraging one another, and serving together.')+`<section><div class="two-col"><div><span class="eyebrow">Serving together</span><h2>There is a place<br><em>to contribute.</em></h2></div><div><p>The Jamaica Conference describes its departments as ways for believers to use their gifts, strengthen the church, and serve others. Every contribution matters.</p><p>Ask us during your visit about activities and opportunities here at Shooters Hill.</p>${button('Plan a visit','/contact/')}</div></div><div class="section-heading" style="margin-top:60px"><div><span class="eyebrow">Our wider church family</span><h2>Conference ministries.</h2></div><a class="textlink" href="https://www.cog7dayjamaica.com/departments" target="_blank" rel="noopener">Explore the departments ↗</a></div><p>These ministries are listed by the Jamaica Conference. Contact Shooters Hill in person for local participation, leaders, and meeting times.</p><div class="cards"><article class="card"><span class="number">01</span><h3>Women’s Ministry</h3><p>Find the Conference’s information about its ministry for women.</p></article><article class="card"><span class="number">02</span><h3>Men’s Ministry</h3><p>Explore the wider church’s national men’s ministry.</p></article><article class="card"><span class="number">03</span><h3>Youth · F.Y.C.</h3><p>The Faithful Youth Challengers’ Department is part of the Conference’s ministry structure.</p></article></div><div class="notice">The Conference also lists an evangelism team, a Ministerial Council, and a wellness ministry. Its website provides the national information; local arrangements will be added as confirmed.</div></section><section class="dark"><span class="eyebrow">Shooters Hill online</span><h2>Faith, beyond<br><em>the church walls.</em></h2><p>Our technical team supports the church’s livestream production. Watch our services online or ask in person about helping the team.</p>${button('Watch online','/watch/','light')}</section>`+visit;
 const events=heading('Gather with us','Life together.','Our regular gathering and where to find the latest church announcements.')+`<section class="two-col"><div><span class="eyebrow">Our weekly gathering</span><div class="schedule"><div class="calendar">EVERY<b>SAT</b></div><div><h3>Sabbath gathering</h3><p>9:30 am–4:00 pm<br>Shooters Hill, Jamaica</p><a class="textlink" href="${maps}" target="_blank" rel="noopener">Get directions ↗</a></div></div><a class="btn" href="/sabbath.ics" download>Add weekly gathering to calendar ↓</a></div><div><h2>Stay in the loop.</h2><p>Check our Facebook page for current flyers, special services, and church announcements.</p>${button('See church announcements',fb)}<p class="notice">Special event dates will appear here once confirmed. No upcoming special events have been added yet.</p></div></section>`+visit;
@@ -142,3 +166,35 @@ if (servicePlayer) {
   window.addEventListener('online', refreshLive);
 }
 
+
+/* Photo memories are separate from upcoming events and never use event promotion markup. */
+(function mountHomeHighlights(){
+  const root=document.querySelector('.highlights-carousel');
+  if(!root)return;
+  const slides=Array.from(root.querySelectorAll('.highlight-slide'));
+  const count=root.querySelector('[data-highlight-count]');
+  const toggle=root.querySelector('[data-highlight-toggle]');
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let index=0, playing=!motion.matches, timer;
+  function show(step){
+    index=(index+step+slides.length)%slides.length;
+    slides.forEach((slide,i)=>{slide.hidden=i!==index;});
+    count.textContent=(index+1)+' / '+slides.length;
+  }
+  function schedule(){
+    clearInterval(timer);
+    if(playing&&!document.hidden&&!root.matches(':hover')&&!root.contains(document.activeElement))timer=setInterval(()=>show(1),10000);
+  }
+  function setPlaying(value){
+    playing=value;toggle.textContent=playing?'Pause slideshow':'Play slideshow';
+    schedule();
+  }
+  root.querySelector('[data-highlight-prev]').addEventListener('click',()=>{show(-1);schedule();});
+  root.querySelector('[data-highlight-next]').addEventListener('click',()=>{show(1);schedule();});
+  toggle.addEventListener('click',()=>setPlaying(!playing));
+  root.addEventListener('mouseenter',schedule);root.addEventListener('mouseleave',schedule);
+  root.addEventListener('focusin',schedule);root.addEventListener('focusout',()=>setTimeout(schedule,0));
+  document.addEventListener('visibilitychange',schedule);
+  motion.addEventListener('change',e=>{if(e.matches)setPlaying(false);});
+  setPlaying(playing);
+})();

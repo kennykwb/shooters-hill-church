@@ -84,5 +84,22 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/events/uncommon-favor-2026/:path*",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/uncommon-favor-2026.ics",
+      "destination": "/events/",
+      "permanent": false
+    },
+    {
+      "source": "/assets/uncommon-favor-:file",
+      "destination": "/",
+      "permanent": false
+    }
   ]
 }

@@ -242,3 +242,16 @@ button,a{-webkit-tap-highlight-color:transparent}h1,h2,h3{overflow-wrap:break-wo
 .highlight-controls button {min-height:44px;min-width:44px;border:1px solid #faf7ed80;background:transparent;color:#faf7ed;padding:8px 14px}
 .highlight-controls button:hover,.highlight-controls button:focus-visible {background:#faf7ed;color:#073b2d}
 @media(max-width:700px){.home-highlights{padding:22px 4%}.highlight-slide img{max-height:none}.highlight-slide figcaption{padding:12px;min-height:96px;display:block}.highlight-slide figcaption span{display:block;margin-top:4px}}
+
+/* Daily Scripture: a calm, responsive transition from the homepage highlights. */
+.daily-scripture{background:#f2f3e3;border-bottom:1px solid var(--line);padding:clamp(28px,5vw,60px) 8%;color:var(--ink)}
+.daily-scripture-inner{max-width:1100px;margin:auto;display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);gap:clamp(20px,4vw,60px);align-items:center}
+.daily-scripture-heading{border-left:5px solid var(--yellow);padding-left:18px}
+.daily-scripture h2{font-size:clamp(28px,4vw,47px);line-height:1.1;letter-spacing:-.035em;margin:9px 0}
+.daily-scripture-date{font-size:13px;color:#675645}
+.daily-scripture blockquote{font:clamp(22px,3vw,34px)/1.45 Georgia,serif;margin:0 0 12px;white-space:pre-line}
+.daily-scripture-reference{font-weight:bold;margin:0 0 10px}
+.daily-scripture-copyright{font-size:12px;line-height:1.5;margin:0 0 12px;max-width:100%;white-space:pre-line}
+.daily-scripture-status{margin:0 0 12px}
+.daily-scripture [hidden]{display:none!important}
+@media(max-width:700px){.daily-scripture-inner{grid-template-columns:1fr;gap:20px}.daily-scripture{padding:28px 6%}}

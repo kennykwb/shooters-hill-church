@@ -10,7 +10,7 @@ function jamaicaDay(now){
 }
 async function get(path,key){
   const r=await fetch(BASE+path,{headers:{'X-YVP-App-Key':key,Accept:'application/json'},signal:AbortSignal.timeout(4500)});
-  if(!r.ok)throw Error('YouVersion request failed');
+  if(!r.ok){console.warn('YouVersion upstream status',path.split('/').slice(0,3).join('/'),r.status);throw Error('YouVersion request failed');}
   return r.json();
 }
 module.exports=async function handler(req,res){
@@ -18,7 +18,7 @@ module.exports=async function handler(req,res){
   res.setHeader('Content-Type','application/json; charset=utf-8');
   if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({error:'Method not allowed'});}
   const key=process.env.YVP_APP_KEY;
-  if(!key)return res.status(503).json({error:'Daily scripture temporarily unavailable'});
+  if(!key){console.warn('YouVersion app key not configured');return res.status(503).json({error:'Daily scripture temporarily unavailable'});}
   try{
     const {date,day}=jamaicaDay(new Date());
     const [selection,version]=await Promise.all([get('/verse-of-the-days/'+day,key),get('/bibles/'+BIBLE,key)]);
@@ -29,5 +29,5 @@ module.exports=async function handler(req,res){
     if(!attribution||typeof passage.content!=='string'||!passage.content.trim()||typeof passage.reference!=='string'||!passage.reference.trim())throw Error('Incomplete passage');
     if(jamaicaDay(new Date()).date!==date)throw Error('Date changed during request');
     return res.status(200).json({date,version:'NLT',text:passage.content,reference:passage.reference,copyright:attribution,url:'https://www.bible.com/bible/116/'+encodeURIComponent(id)+'.NLT'});
-  }catch{return res.status(503).json({error:'Daily scripture temporarily unavailable'});}
+  }catch(error){console.warn('Daily scripture unavailable', ['Unexpected version or passage','Incomplete passage','Date changed during request','YouVersion request failed'].includes(error?.message)?error.message:'Network or response error');return res.status(503).json({error:'Daily scripture temporarily unavailable'});}
 };

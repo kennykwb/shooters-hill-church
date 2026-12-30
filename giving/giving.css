@@ -1,0 +1,63 @@
+/* Giving page, styled to match the church's existing brown, lime and cream identity. */
+.giving-hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);background:var(--ink);color:var(--paper);border-bottom:7px solid var(--yellow)}
+.giving-hero-content{min-width:0;padding:clamp(40px,7vw,94px) 8vw 55px}
+.giving-hero .eyebrow{color:var(--lime);line-height:1.6}
+.giving-hero h1{font-size:clamp(46px,6.1vw,89px);line-height:1.02;letter-spacing:-3px;margin:24px 0}
+.giving-hero blockquote{font:italic clamp(18px,2.4vw,25px)/1.45 Georgia,serif;margin:30px 0 0}
+.giving-hero cite{display:block;font:12px Arial,sans-serif;letter-spacing:1px;color:#e4d7c4;margin-top:12px}
+.giving-hero img{display:block;width:100%;height:100%;min-height:350px;object-fit:cover;object-position:center}
+.giving-content{max-width:1450px;margin:auto;padding:clamp(36px,5vw,72px) 7%}
+.giving-intro{display:flex;align-items:end;justify-content:space-between;gap:28px;margin-bottom:22px}
+.giving-intro h2{margin:10px 0 0}
+.giving-intro p{margin:0;max-width:430px;color:#695846}
+.giving-status{background:#edf1d9;border:1px solid #b6c58a;border-left:5px solid #79923b;padding:16px 19px;margin-bottom:24px;font-size:14px;line-height:1.6}
+.giving-status strong{display:block;margin-bottom:4px}
+.giving-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:start}
+.giving-panel{background:#fffdf7;border:1px solid var(--line);border-radius:12px;padding:clamp(19px,3vw,34px);min-width:0}
+.giving-fieldset{border:0;padding:0;margin:0 0 28px;min-width:0}
+.giving-fieldset legend,.giving-amount-group>label{display:block;font-weight:700;font-size:16px;margin-bottom:14px}
+.giving-funds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.giving-fund,.giving-currencies label{display:flex;align-items:flex-start;gap:10px;border:1px solid #d7cfbf;border-radius:9px;padding:14px 12px;cursor:pointer;min-width:0}
+.giving-fund:has(input:checked),.giving-currencies label:has(input:checked){background:#ecf2d5;border-color:#79923b;box-shadow:inset 0 0 0 1px #79923b}
+.giving-fund input,.giving-currencies input{margin:3px 0 0;flex:none;accent-color:#59742b;width:17px;height:17px}
+.giving-fund-text{display:grid;gap:5px;min-width:0}
+.giving-fund strong{font-size:15px;line-height:1.35}
+.giving-fund small{font-size:12px;line-height:1.5;color:#695846}
+.giving-currencies{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.giving-currencies span{font-size:13px;line-height:1.4}
+.giving-currencies strong{display:block;font-size:14px}
+.giving-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.giving-presets button{color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:7px;font-weight:700;font-size:13px;min-height:44px;padding:8px 3px}
+.giving-presets button[aria-pressed=true]{background:#ecf2d5;border-color:#79923b}
+.giving-amount-input{display:flex;align-items:center;border:1px solid #b4a58e;border-radius:8px;overflow:hidden;background:white}
+.giving-amount-input:focus-within{outline:3px solid #9bb82c;outline-offset:3px}
+.giving-amount-input span{padding:0 15px;font-weight:700;border-right:1px solid var(--line)}
+.giving-amount-input input{width:100%;min-width:0;border:0;padding:14px 12px;min-height:52px;font:inherit;color:var(--ink);outline:0;background:white}
+.giving-amount-input:has(input[aria-invalid=true]){border-color:#b23c32}
+.giving-help,.giving-security{font-size:13px;line-height:1.6;color:#695846;margin:10px 0 0}
+.giving-error{color:#9b2c24}
+.giving-summary .eyebrow{color:#697d32}
+.giving-summary h3{font:400 clamp(25px,3vw,34px)/1.18 Georgia,serif;margin:12px 0 24px}
+.giving-summary dl{margin:0}
+.giving-summary dl div{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--line);padding:14px 0;font-size:14px}
+.giving-summary dt{color:#695846}
+.giving-summary dd{font-weight:600;margin:0;text-align:right;overflow-wrap:anywhere}
+.giving-summary .giving-total{border-bottom:0;padding:24px 0}
+.giving-total dd{font-size:clamp(23px,3vw,34px);color:#4b6629}
+.giving-pay{width:100%;border-radius:7px}
+.giving-pay:disabled{background:#ebe5d7;color:#756b59;border-color:#d5cbb5;cursor:not-allowed}
+.giving-methods{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;margin-top:18px;color:#695846}
+.giving-methods span:not(:first-child){border:1px solid var(--line);border-radius:4px;padding:5px 7px;font-weight:700}
+.giving-more{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;background:#eef1df;border:1px solid #cdd2b8;border-radius:12px;padding:clamp(24px,4vw,44px);margin-top:32px}
+.giving-more h2,.giving-faq h2{font-size:clamp(28px,4vw,43px);letter-spacing:-1px;margin:12px 0}
+.giving-more p{margin:10px 0 18px}
+.giving-share-actions{display:flex;gap:10px;flex-wrap:wrap}
+.giving-code{display:grid;justify-items:center;gap:10px;background:white;border:1px solid var(--line);border-radius:9px;padding:12px}
+.giving-code img{width:176px;height:176px}
+.giving-code small{font-size:11px}
+.giving-copy-status{overflow-wrap:anywhere;margin-bottom:0!important}
+.giving-faq{max-width:900px;margin-top:45px}
+.giving-faq summary{font-size:18px}
+.giving-faq details p{font-size:15px}
+@media(max-width:850px){.giving-hero{grid-template-columns:1fr}.giving-hero-content{padding:42px 6% 38px}.giving-hero h1{letter-spacing:-1.5px}.giving-hero img{height:clamp(180px,52vw,340px);min-height:0;object-position:center 43%}.giving-intro{align-items:start;flex-direction:column;gap:10px}.giving-layout{grid-template-columns:1fr}.giving-content{padding:35px 6%}.giving-more{grid-template-columns:1fr}.giving-code{justify-self:start}}
+@media(max-width:420px){.giving-funds{grid-template-columns:1fr}.giving-currencies{gap:7px}.giving-currencies label{padding:11px 8px}.giving-presets{grid-template-columns:repeat(2,minmax(0,1fr))}.giving-share-actions{flex-direction:column;align-items:stretch}.giving-hero h1{font-size:45px}}

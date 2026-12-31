@@ -264,7 +264,7 @@ async function connectChurchContent() {
   });
 }
 
-connectChurchContent();
+if (pagePath !== '/giving/') connectChurchContent();
 
 /* Re-evaluate published events on Jamaica date rollover even in a tab left open.
    All upcoming-event surfaces share upcomingGatherings(); photo memories are separate. */

@@ -2,7 +2,7 @@
   "name": "shooters-hill-church",
   "private": true,
   "dependencies": {
-    "@vercel/blob": "2.9.0"
+    "@vercel/blob": "3.0.1"
   },
   "overrides": {
     "@vercel/cli-config": {
